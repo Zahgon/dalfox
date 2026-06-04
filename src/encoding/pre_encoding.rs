@@ -4,9 +4,7 @@
 //! All pre-encoding application and probe generation lives here so that
 //! discovery, active probing, reflection checking, and DOM verification
 //! share a single source of truth.
-
 use super::{base64_encode, url_encode};
-
 /// Known pre-encoding types.
 /// Using an enum prevents typo bugs from stringly-typed matching.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,92 +14,48 @@ pub enum PreEncodingType {
     DoubleUrl,
     TripleUrl,
 }
-
 impl PreEncodingType {
     /// Parse from the string representation stored in `Param.pre_encoding`.
     pub fn parse(s: &str) -> Option<Self> {
-        match s {
-            "base64" => Some(Self::Base64),
-            "2base64" => Some(Self::DoubleBase64),
-            "2url" => Some(Self::DoubleUrl),
-            "3url" => Some(Self::TripleUrl),
-            _ => None,
-        }
+        panic!("STUB: not implemented");
     }
-
     /// The canonical string name (for storing in `Param.pre_encoding`).
     pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Base64 => "base64",
-            Self::DoubleBase64 => "2base64",
-            Self::DoubleUrl => "2url",
-            Self::TripleUrl => "3url",
-        }
+        panic!("STUB: not implemented");
     }
-
     /// Encode a payload according to this pre-encoding type.
     pub fn encode(&self, payload: &str) -> String {
-        match self {
-            Self::Base64 => base64_encode(payload),
-            Self::DoubleBase64 => base64_encode(&base64_encode(payload)),
-            Self::DoubleUrl => url_encode(&url_encode(payload)),
-            Self::TripleUrl => url_encode(&url_encode(&url_encode(payload))),
-        }
+        panic!("STUB: not implemented");
     }
 }
-
 /// Apply pre-encoding to a payload based on the optional encoding string
 /// stored in `Param.pre_encoding`.
 ///
 /// Returns the encoded payload, or the original if no encoding is needed.
 pub fn apply_pre_encoding(payload: &str, pre_encoding: &Option<String>) -> String {
-    match pre_encoding.as_deref().and_then(PreEncodingType::parse) {
-        Some(enc) => enc.encode(payload),
-        None => payload.to_string(),
-    }
+    panic!("STUB: not implemented");
 }
-
 /// Apply per-`Param` pre-encoding. Prefers the composable
 /// `pre_encoding_pipeline` when set; otherwise falls back to the legacy
 /// single-step `pre_encoding`. Pipeline failures (e.g. a stale JSON pointer)
 /// degrade to the raw payload so probing can still attempt an injection.
-pub fn apply_param_encoding(payload: &str, param: &crate::parameter_analysis::Param) -> String {
-    if let Some(pipeline) = &param.pre_encoding_pipeline
-        && !pipeline.is_empty()
-    {
-        return pipeline
-            .apply(payload)
-            .unwrap_or_else(|_| payload.to_string());
-    }
-    apply_pre_encoding(payload, &param.pre_encoding)
+pub fn apply_param_encoding(
+    payload: &str,
+    param: &crate::parameter_analysis::Param,
+) -> String {
+    panic!("STUB: not implemented");
 }
-
 /// A single pre-encoding probe: the encoding type and a function that
 /// applies it to a raw payload.
 pub type EncodingProbe = (PreEncodingType, fn(&str) -> String);
-
 /// Encoding probes used during discovery to detect parameters that require
 /// pre-encoding. Each probe has a type and its corresponding encode function.
 ///
 /// Returns all known pre-encoding types in probe order (base64 variants first,
 /// then URL variants).
 pub fn encoding_probes() -> &'static [EncodingProbe] {
-    &[
-        (PreEncodingType::Base64, |s: &str| {
-            PreEncodingType::Base64.encode(s)
-        }),
-        (PreEncodingType::DoubleBase64, |s: &str| {
-            PreEncodingType::DoubleBase64.encode(s)
-        }),
-        (PreEncodingType::DoubleUrl, |s: &str| {
-            PreEncodingType::DoubleUrl.encode(s)
-        }),
-        (PreEncodingType::TripleUrl, |s: &str| {
-            PreEncodingType::TripleUrl.encode(s)
-        }),
-    ]
+    panic!("STUB: not implemented");
 }
-
 /// Multi-URL-decode probes used during active probing when `<` is invalid.
 /// Returns (encoding type, number of extra URL-encode rounds needed).
 ///
@@ -110,11 +64,7 @@ pub fn encoding_probes() -> &'static [EncodingProbe] {
 /// For Path params: `selective_path_segment_encode()` encodes `%` to `%25`
 /// (one layer), so we also encode (N-1) extra times.
 pub fn multi_url_decode_probes() -> &'static [(PreEncodingType, u8)] {
-    &[
-        (PreEncodingType::DoubleUrl, 1),
-        (PreEncodingType::TripleUrl, 2),
-    ]
+    panic!("STUB: not implemented");
 }
-
 #[cfg(test)]
 mod tests;

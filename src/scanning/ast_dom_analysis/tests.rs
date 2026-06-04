@@ -1,78 +1,59 @@
 use super::*;
-
 #[test]
 fn test_basic_dom_xss_detection() {
     let code = r#"
 let urlParam = location.search;
 document.getElementById('foo').innerHTML = urlParam;
 "#;
-
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code);
-
     assert!(result.is_ok());
     let vulnerabilities = result.unwrap();
-    assert!(
-        !vulnerabilities.is_empty(),
-        "Should detect at least one vulnerability"
-    );
-
+    assert!(! vulnerabilities.is_empty(), "Should detect at least one vulnerability");
     let vuln = &vulnerabilities[0];
     assert!(vuln.sink.contains("innerHTML"));
     assert!(vuln.source.contains("location.search"));
 }
-
 #[test]
 fn test_eval_with_location_hash() {
     let code = r#"
 let hash = location.hash;
 eval(hash);
 "#;
-
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code);
-
     assert!(result.is_ok());
     let vulnerabilities = result.unwrap();
-    assert!(!vulnerabilities.is_empty());
-
+    assert!(! vulnerabilities.is_empty());
     let vuln = &vulnerabilities[0];
     assert!(vuln.sink.contains("eval"));
 }
-
 #[test]
 fn test_document_write_with_cookie() {
     let code = r#"
 let data = document.cookie;
 document.write(data);
 "#;
-
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code);
-
     assert!(result.is_ok());
     let vulnerabilities = result.unwrap();
-    assert!(!vulnerabilities.is_empty());
-
+    assert!(! vulnerabilities.is_empty());
     let vuln = &vulnerabilities[0];
     assert!(vuln.sink.contains("document.write"));
 }
-
 #[test]
 fn test_no_vulnerability_with_safe_data() {
     let code = r#"
 let safeData = "Hello World";
 document.getElementById('foo').innerHTML = safeData;
 "#;
-
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code);
-
     assert!(result.is_ok());
     let vulnerabilities = result.unwrap();
     assert_eq!(vulnerabilities.len(), 0);
 }
-
 #[test]
 fn test_multiple_vulnerabilities() {
     let code = r#"
@@ -81,50 +62,34 @@ let hash = location.hash;
 document.write(param);
 eval(hash);
 "#;
-
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code);
-
     assert!(result.is_ok());
     let vulnerabilities = result.unwrap();
-    assert!(
-        vulnerabilities.len() >= 2,
-        "Should detect multiple vulnerabilities"
-    );
+    assert!(vulnerabilities.len() >= 2, "Should detect multiple vulnerabilities");
 }
-
 #[test]
 fn test_parse_error_handling() {
     let code = r#"
 let invalid = {{{
 "#;
-
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code);
-
-    assert!(
-        result.is_err(),
-        "Should return error for invalid JavaScript"
-    );
+    assert!(result.is_err(), "Should return error for invalid JavaScript");
 }
-
 #[test]
 fn test_direct_source_to_sink() {
     let code = r#"
 document.write(location.search);
 "#;
-
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code);
-
     assert!(result.is_ok());
     let vulnerabilities = result.unwrap();
     assert!(
-        !vulnerabilities.is_empty(),
-        "Should detect direct source-to-sink vulnerability"
+        ! vulnerabilities.is_empty(), "Should detect direct source-to-sink vulnerability"
     );
 }
-
 #[test]
 fn test_template_literal_with_tainted_data() {
     let code = r#"
@@ -132,61 +97,44 @@ let search = location.search;
 let html = `<div>${search}</div>`;
 document.body.innerHTML = html;
 "#;
-
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code);
-
     assert!(result.is_ok());
     let vulnerabilities = result.unwrap();
     assert!(
-        !vulnerabilities.is_empty(),
-        "Should detect tainted data in template literal"
+        ! vulnerabilities.is_empty(), "Should detect tainted data in template literal"
     );
 }
-
 #[test]
 fn test_method_call_on_source() {
-    // Test for location.hash.slice(1) pattern - the issue reported by @hahwul
     let js = r#"document.write(location.hash.slice(1))"#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(js).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should detect location.hash.slice(1) passed to document.write"
     );
     assert_eq!(result[0].sink, "document.write");
 }
-
 #[test]
 fn test_direct_location_hash_to_sink() {
-    // Test for direct location.hash usage
     let js = r#"document.write(location.hash)"#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(js).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect location.hash passed to document.write"
-    );
+    assert!(! result.is_empty(), "Should detect location.hash passed to document.write");
     assert_eq!(result[0].sink, "document.write");
 }
-
 #[test]
 fn test_decode_uri_with_source() {
-    // Test for decodeURI(location.hash) - decodeURI is NOT a sanitizer
     let js = r#"document.write(decodeURI(location.hash))"#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(js).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect decodeURI(location.hash) as vulnerable"
-    );
+    assert!(! result.is_empty(), "Should detect decodeURI(location.hash) as vulnerable");
     assert_eq!(result[0].sink, "document.write");
     assert!(result[0].source.contains("location.hash"));
 }
-
 #[test]
 fn test_decode_uri_component_with_variable() {
-    // Test for variable with decodeURIComponent
     let js = r#"
 let hash = location.hash;
 let decoded = decodeURIComponent(hash);
@@ -194,38 +142,29 @@ document.write(decoded);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(js).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect decodeURIComponent propagating taint"
-    );
+    assert!(! result.is_empty(), "Should detect decodeURIComponent propagating taint");
     assert_eq!(result[0].sink, "document.write");
 }
-
-// Tests for new sources
 #[test]
 fn test_localstorage_source() {
-    // localStorage itself is a source - accessing properties from it should be tainted
     let code = r#"
 let data = localStorage;
 document.getElementById('output').innerHTML = data;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect localStorage as source");
+    assert!(! result.is_empty(), "Should detect localStorage as source");
 }
-
 #[test]
 fn test_sessionstorage_source() {
-    // sessionStorage itself is a source
     let code = r#"
 let userInput = sessionStorage;
 eval(userInput);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect sessionStorage as source");
+    assert!(! result.is_empty(), "Should detect sessionStorage as source");
 }
-
 #[test]
 fn test_sessionstorage_getitem_source() {
     let code = r#"
@@ -235,14 +174,11 @@ document.getElementById('output').innerHTML = stored;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "sessionStorage.getItem(payload)"),
-        "Expected keyed sessionStorage source, got {:?}",
-        result.iter().map(|v| v.source.clone()).collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "sessionStorage.getItem(payload)"),
+        "Expected keyed sessionStorage source, got {:?}", result.iter().map(| v | v
+        .source.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_localstorage_getitem_source_preserves_static_key() {
     let code = r#"
@@ -252,32 +188,24 @@ document.getElementById('output').innerHTML = stored;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "localStorage.getItem(xssmaze:browser-state:level2)"),
-        "Expected keyed localStorage source, got {:?}",
-        result.iter().map(|v| v.source.clone()).collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source ==
+        "localStorage.getItem(xssmaze:browser-state:level2)"),
+        "Expected keyed localStorage source, got {:?}", result.iter().map(| v | v.source
+        .clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_postmessage_event_data() {
-    // Direct use of e.data as source (simplified pattern)
     let code = r#"
 let data = e.data;
 document.getElementById('msg').innerHTML = data;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect e.data (postMessage) as source"
-    );
+    assert!(! result.is_empty(), "Should detect e.data (postMessage) as source");
 }
-
 #[test]
 fn test_input_event_target_value() {
-    // e.target.value from input events is user-controlled
     let code = r#"
 document.getElementById('source1').addEventListener('input', (e)=>{
 document.getElementById('sink1').innerHTML = e.target.value;
@@ -286,15 +214,13 @@ document.getElementById('sink1').innerHTML = e.target.value;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should detect e.target.value (input event) as source flowing to innerHTML sink"
     );
     assert!(
-        result.iter().any(|v| v.sink.contains("innerHTML")),
-        "Sink should be innerHTML"
+        result.iter().any(| v | v.sink.contains("innerHTML")), "Sink should be innerHTML"
     );
 }
-
 #[test]
 fn test_window_opener_source() {
     let code = r#"
@@ -303,9 +229,8 @@ document.write(data);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect window.opener as source");
+    assert!(! result.is_empty(), "Should detect window.opener as source");
 }
-
 #[test]
 fn test_location_pathname_source() {
     let code = r#"
@@ -314,13 +239,8 @@ document.body.innerHTML = path;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect location.pathname as source"
-    );
+    assert!(! result.is_empty(), "Should detect location.pathname as source");
 }
-
-// Tests for new sinks
 #[test]
 fn test_element_src_sink() {
     let code = r#"
@@ -329,47 +249,39 @@ document.getElementById('script').src = hash;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect element.src as sink");
+    assert!(! result.is_empty(), "Should detect element.src as sink");
     assert_eq!(result[0].sink, "src");
 }
-
 #[test]
 fn test_set_attribute_sink() {
-    // Simplified: direct call to setAttribute function
     let code = r#"
 let data = location.search;
 setAttribute('onclick', data);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect setAttribute as sink");
+    assert!(! result.is_empty(), "Should detect setAttribute as sink");
 }
-
 #[test]
 fn test_jquery_html_sink() {
-    // Simplified: direct call to html() function
     let code = r#"
 let input = location.hash;
 html(input);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect html() as sink");
+    assert!(! result.is_empty(), "Should detect html() as sink");
 }
-
 #[test]
 fn test_jquery_append_sink() {
-    // Simplified: direct call to append() function
     let code = r#"
 let userInput = document.cookie;
 append(userInput);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect append() as sink");
+    assert!(! result.is_empty(), "Should detect append() as sink");
 }
-
-// Tests for complex patterns
 #[test]
 fn test_array_with_tainted_data() {
     let code = r#"
@@ -379,9 +291,8 @@ document.write(arr[0]);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect tainted data in array");
+    assert!(! result.is_empty(), "Should detect tainted data in array");
 }
-
 #[test]
 fn test_object_with_tainted_data() {
     let code = r#"
@@ -391,9 +302,8 @@ document.body.innerHTML = obj.data;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect tainted data in object");
+    assert!(! result.is_empty(), "Should detect tainted data in object");
 }
-
 #[test]
 fn test_property_access_on_tainted_var() {
     let code = r#"
@@ -403,12 +313,8 @@ document.write(value);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should propagate taint through property access"
-    );
+    assert!(! result.is_empty(), "Should propagate taint through property access");
 }
-
 #[test]
 fn test_multiple_assignment_levels() {
     let code = r#"
@@ -419,12 +325,8 @@ document.getElementById('x').innerHTML = c;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should track taint through multiple assignments"
-    );
+    assert!(! result.is_empty(), "Should track taint through multiple assignments");
 }
-
 #[test]
 fn test_string_concat_with_tainted() {
     let code = r#"
@@ -434,12 +336,8 @@ document.write(msg);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect taint in string concatenation"
-    );
+    assert!(! result.is_empty(), "Should detect taint in string concatenation");
 }
-
 #[test]
 fn test_conditional_with_tainted() {
     let code = r#"
@@ -449,12 +347,8 @@ document.body.innerHTML = output;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect taint in conditional expression"
-    );
+    assert!(! result.is_empty(), "Should detect taint in conditional expression");
 }
-
 #[test]
 fn test_tainted_in_if_statement() {
     let code = r#"
@@ -465,9 +359,8 @@ document.write(search);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect taint in if statement");
+    assert!(! result.is_empty(), "Should detect taint in if statement");
 }
-
 #[test]
 fn test_tainted_in_while_loop() {
     let code = r#"
@@ -479,9 +372,8 @@ break;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect taint in while loop");
+    assert!(! result.is_empty(), "Should detect taint in while loop");
 }
-
 #[test]
 fn test_tainted_in_for_loop() {
     let code = r#"
@@ -492,9 +384,8 @@ document.body.innerHTML = input;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect taint in for loop");
+    assert!(! result.is_empty(), "Should detect taint in for loop");
 }
-
 #[test]
 fn test_string_methods_on_source() {
     let code = r#"
@@ -503,12 +394,8 @@ document.write(result);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should track taint through string methods"
-    );
+    assert!(! result.is_empty(), "Should track taint through string methods");
 }
-
 #[test]
 fn test_split_on_source() {
     let code = r#"
@@ -517,12 +404,8 @@ document.write(parts[0]);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should track taint through split method"
-    );
+    assert!(! result.is_empty(), "Should track taint through split method");
 }
-
 #[test]
 fn test_computed_member_access() {
     let code = r#"
@@ -532,12 +415,8 @@ document.write(arr[index]);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should track taint through computed member access"
-    );
+    assert!(! result.is_empty(), "Should track taint through computed member access");
 }
-
 #[test]
 fn test_array_literal_direct_sink() {
     let code = r#"
@@ -545,12 +424,8 @@ document.write([location.hash][0]);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect taint in array literal to sink"
-    );
+    assert!(! result.is_empty(), "Should detect taint in array literal to sink");
 }
-
 #[test]
 fn test_object_literal_direct_sink() {
     let code = r#"
@@ -558,12 +433,8 @@ document.body.innerHTML = {x: location.search}.x;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect taint in object literal to sink"
-    );
+    assert!(! result.is_empty(), "Should detect taint in object literal to sink");
 }
-
 #[test]
 fn test_settimeout_with_string() {
     let code = r#"
@@ -572,12 +443,8 @@ setTimeout(hash, 100);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect setTimeout with tainted string"
-    );
+    assert!(! result.is_empty(), "Should detect setTimeout with tainted string");
 }
-
 #[test]
 fn test_setinterval_with_tainted() {
     let code = r#"
@@ -586,12 +453,8 @@ setInterval(code, 1000);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect setInterval with tainted code"
-    );
+    assert!(! result.is_empty(), "Should detect setInterval with tainted code");
 }
-
 #[test]
 fn test_function_constructor() {
     let code = r#"
@@ -601,11 +464,9 @@ let f = Function(input);
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should detect Function constructor with tainted input"
+        ! result.is_empty(), "Should detect Function constructor with tainted input"
     );
 }
-
 #[test]
 fn test_location_assignment() {
     let code = r#"
@@ -614,9 +475,8 @@ location.href = url;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect location.href assignment");
+    assert!(! result.is_empty(), "Should detect location.href assignment");
 }
-
 #[test]
 fn test_sanitizer_prevents_detection() {
     let code = r#"
@@ -626,13 +486,7 @@ document.body.innerHTML = safe;
     "#;
     let analyzer = AstDomAnalyzer::new();
     let _result = analyzer.analyze(code).unwrap();
-    // This should NOT detect a vulnerability because DOMPurify.sanitize is used
-    // However, current implementation tracks taint through variable assignment
-    // This is a known limitation - sanitization detection could be improved
-    // For now, we just verify the test runs without panicking
-    // We expect it to still find a vulnerability due to the limitation
 }
-
 #[test]
 fn test_encode_uri_component_usage() {
     let code = r#"
@@ -642,11 +496,7 @@ document.body.innerHTML = encoded;
     "#;
     let analyzer = AstDomAnalyzer::new();
     let _result = analyzer.analyze(code).unwrap();
-    // encodeURIComponent is considered a sanitizer, but taint still propagates
-    // through variable assignment. This is a limitation of the current impl.
-    // We expect it to still find a vulnerability due to the limitation
 }
-
 #[test]
 fn test_object_property_simple() {
     let code = r#"
@@ -656,12 +506,8 @@ document.write(obj.value);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should track taint through simple object property"
-    );
+    assert!(! result.is_empty(), "Should track taint through simple object property");
 }
-
 #[test]
 fn test_nested_property_access() {
     let code = r#"
@@ -671,12 +517,8 @@ document.write(obj.inner.value);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should track taint through nested properties"
-    );
+    assert!(! result.is_empty(), "Should track taint through nested properties");
 }
-
 #[test]
 fn test_taint_through_return_value() {
     let code = r#"
@@ -688,12 +530,8 @@ document.body.innerHTML = data;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect tainted return value flowing to sink"
-    );
+    assert!(! result.is_empty(), "Should detect tainted return value flowing to sink");
 }
-
 #[test]
 fn test_multiple_sources_multiple_sinks() {
     let code = r#"
@@ -706,7 +544,6 @@ eval(search);
     let result = analyzer.analyze(code).unwrap();
     assert!(result.len() >= 2, "Should detect multiple vulnerabilities");
 }
-
 #[test]
 fn test_logical_or_with_tainted() {
     let code = r#"
@@ -715,9 +552,8 @@ document.write(value);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect taint in logical OR");
+    assert!(! result.is_empty(), "Should detect taint in logical OR");
 }
-
 #[test]
 fn test_logical_and_with_tainted() {
     let code = r#"
@@ -726,9 +562,8 @@ document.body.innerHTML = input;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect taint in logical AND");
+    assert!(! result.is_empty(), "Should detect taint in logical AND");
 }
-
 #[test]
 fn test_binary_plus_operator() {
     let code = r#"
@@ -739,12 +574,10 @@ document.write(output);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect taint through + operator");
+    assert!(! result.is_empty(), "Should detect taint through + operator");
 }
-
 #[test]
 fn test_textcontent_safe() {
-    // textContent is SAFE - it does not parse HTML, just sets text
     let code = r#"
 let input = location.hash;
 document.getElementById('x').textContent = input;
@@ -752,11 +585,9 @@ document.getElementById('x').textContent = input;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result.is_empty(),
-        "textContent is safe and should NOT be detected as a sink"
+        result.is_empty(), "textContent is safe and should NOT be detected as a sink"
     );
 }
-
 #[test]
 fn test_outerhtml_assignment() {
     let code = r#"
@@ -765,22 +596,18 @@ document.getElementById('container').outerHTML = data;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect outerHTML assignment");
+    assert!(! result.is_empty(), "Should detect outerHTML assignment");
 }
-
 #[test]
 fn test_insertadjacenthtml_call() {
-    // Simplified: direct call to insertAdjacentHTML function
     let code = r#"
 let html = location.hash;
 insertAdjacentHTML('beforeend', html);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect insertAdjacentHTML");
+    assert!(! result.is_empty(), "Should detect insertAdjacentHTML");
 }
-
-// Additional advanced test cases
 #[test]
 fn test_document_url_source() {
     let code = r#"
@@ -789,10 +616,9 @@ document.write(url);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect document.URL as source");
+    assert!(! result.is_empty(), "Should detect document.URL as source");
     assert!(result[0].source.contains("document.URL"));
 }
-
 #[test]
 fn test_document_referrer_source() {
     let code = r#"
@@ -801,12 +627,8 @@ document.getElementById('x').innerHTML = ref;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect document.referrer as source"
-    );
+    assert!(! result.is_empty(), "Should detect document.referrer as source");
 }
-
 #[test]
 fn test_document_referrer_child_bootstrap_to_contextual_fragment() {
     let code = r#"
@@ -839,18 +661,12 @@ childUrl.pathname + '?' + childUrl.searchParams.toString();
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "document.referrer"
-                && vuln.sink == "createContextualFragment"),
-        "Expected document.referrer -> createContextualFragment flow, got {:?}",
-        result
-            .iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "document.referrer" && vuln.sink ==
+        "createContextualFragment"),
+        "Expected document.referrer -> createContextualFragment flow, got {:?}", result
+        .iter().map(| v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_document_referrer_split_chain_remains_tainted() {
     let code = r#"
@@ -861,17 +677,12 @@ document.write(encoded);
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "document.referrer" && vuln.sink == "document.write"),
-        "Expected document.referrer split chain to stay tainted, got {:?}",
-        result
-            .iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "document.referrer" && vuln.sink ==
+        "document.write"),
+        "Expected document.referrer split chain to stay tainted, got {:?}", result.iter()
+        .map(| v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_window_name_source() {
     let code = r#"
@@ -880,9 +691,8 @@ eval(name);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect window.name as source");
+    assert!(! result.is_empty(), "Should detect window.name as source");
 }
-
 #[test]
 fn test_window_name_canonical_source_wins_over_bootstrap_provenance() {
     let code = r#"
@@ -893,12 +703,11 @@ document.getElementById('output').innerHTML = window.name;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result.iter().any(|vuln| vuln.source == "window.name"),
-        "Expected canonical window.name source, got {:?}",
-        result.iter().map(|v| v.source.clone()).collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "window.name"),
+        "Expected canonical window.name source, got {:?}", result.iter().map(| v | v
+        .source.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_sessionstorage_canonical_source_wins_over_bootstrap_provenance() {
     let code = r#"
@@ -913,14 +722,11 @@ document.getElementById('output').appendChild(fragment);
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "sessionStorage.getItem(payload)"),
-        "Expected keyed sessionStorage source, got {:?}",
-        result.iter().map(|v| v.source.clone()).collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "sessionStorage.getItem(payload)"),
+        "Expected keyed sessionStorage source, got {:?}", result.iter().map(| v | v
+        .source.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_sessionstorage_branch_bootstrap_preserves_canonical_getitem_source() {
     let code = r#"
@@ -941,14 +747,12 @@ document.getElementById('output').appendChild(fragment);
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "sessionStorage.getItem(xssmaze:browser-state:level3)"),
-        "Expected keyed sessionStorage source, got {:?}",
-        result.iter().map(|v| v.source.clone()).collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source ==
+        "sessionStorage.getItem(xssmaze:browser-state:level3)"),
+        "Expected keyed sessionStorage source, got {:?}", result.iter().map(| v | v
+        .source.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_localstorage_branch_bootstrap_preserves_canonical_getitem_source() {
     let code = r#"
@@ -967,14 +771,12 @@ document.getElementById('output').insertAdjacentHTML('beforeend', stored);
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "localStorage.getItem(xssmaze:browser-state:level2)"),
-        "Expected keyed localStorage source, got {:?}",
-        result.iter().map(|v| v.source.clone()).collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source ==
+        "localStorage.getItem(xssmaze:browser-state:level2)"),
+        "Expected keyed localStorage source, got {:?}", result.iter().map(| v | v.source
+        .clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_document_base_uri_source() {
     let code = r#"
@@ -983,12 +785,8 @@ document.body.innerHTML = base;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect document.baseURI as source"
-    );
+    assert!(! result.is_empty(), "Should detect document.baseURI as source");
 }
-
 #[test]
 fn test_location_replace_sink() {
     let code = r#"
@@ -997,9 +795,8 @@ location.replace(url);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect location.replace as sink");
+    assert!(! result.is_empty(), "Should detect location.replace as sink");
 }
-
 #[test]
 fn test_location_assign_sink() {
     let code = r#"
@@ -1008,9 +805,8 @@ location.assign(target);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect location.assign as sink");
+    assert!(! result.is_empty(), "Should detect location.assign as sink");
 }
-
 #[test]
 fn test_execscript_sink() {
     let code = r#"
@@ -1019,9 +815,8 @@ execScript(script);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect execScript as sink");
+    assert!(! result.is_empty(), "Should detect execScript as sink");
 }
-
 #[test]
 fn test_ternary_operator_both_tainted() {
     let code = r#"
@@ -1032,12 +827,8 @@ document.write(result);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect ternary with both branches tainted"
-    );
+    assert!(! result.is_empty(), "Should detect ternary with both branches tainted");
 }
-
 #[test]
 fn test_ternary_operator_one_tainted() {
     let code = r#"
@@ -1048,12 +839,8 @@ document.write(result);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect ternary with one branch tainted"
-    );
+    assert!(! result.is_empty(), "Should detect ternary with one branch tainted");
 }
-
 #[test]
 fn test_array_spread_operator() {
     let code = r#"
@@ -1063,12 +850,8 @@ document.write(arr[0]);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect taint through array spread"
-    );
+    assert!(! result.is_empty(), "Should detect taint through array spread");
 }
-
 #[test]
 fn test_object_spread_operator() {
     let code = r#"
@@ -1078,12 +861,8 @@ document.body.innerHTML = obj.data;
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect taint through object spread"
-    );
+    assert!(! result.is_empty(), "Should detect taint through object spread");
 }
-
 #[test]
 fn test_chained_property_access() {
     let code = r#"
@@ -1092,12 +871,8 @@ document.write(obj.a.b.c);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect deeply nested property access"
-    );
+    assert!(! result.is_empty(), "Should detect deeply nested property access");
 }
-
 #[test]
 fn test_multiple_tainted_in_template_literal() {
     let code = r#"
@@ -1108,12 +883,8 @@ document.write(msg);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect multiple tainted in template literal"
-    );
+    assert!(! result.is_empty(), "Should detect multiple tainted in template literal");
 }
-
 #[test]
 fn test_tainted_as_object_key() {
     let code = r#"
@@ -1124,10 +895,7 @@ document.write(obj[key]);
     "#;
     let analyzer = AstDomAnalyzer::new();
     let _result = analyzer.analyze(code).unwrap();
-    // This is a limitation - we track that obj is tainted but not specific keys
-    // The test documents current behavior
 }
-
 #[test]
 fn test_document_writeln_sink() {
     let code = r#"
@@ -1136,9 +904,8 @@ document.writeln(data);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect document.writeln as sink");
+    assert!(! result.is_empty(), "Should detect document.writeln as sink");
 }
-
 #[test]
 fn test_chained_string_methods() {
     let code = r#"
@@ -1147,12 +914,8 @@ document.write(result);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should track taint through chained methods"
-    );
+    assert!(! result.is_empty(), "Should track taint through chained methods");
 }
-
 #[test]
 fn test_array_join_on_tainted() {
     let code = r#"
@@ -1162,9 +925,8 @@ document.write(combined);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect taint in array with join");
+    assert!(! result.is_empty(), "Should detect taint in array with join");
 }
-
 #[test]
 fn test_tainted_in_switch_statement() {
     let code = r#"
@@ -1177,12 +939,8 @@ case "test":
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect taint in switch statement"
-    );
+    assert!(! result.is_empty(), "Should detect taint in switch statement");
 }
-
 #[test]
 fn test_binary_operators_propagate_taint() {
     let code = r#"
@@ -1192,12 +950,8 @@ document.write(b);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should propagate taint through binary operators"
-    );
+    assert!(! result.is_empty(), "Should propagate taint through binary operators");
 }
-
 #[test]
 fn test_null_coalescing_with_tainted() {
     let code = r#"
@@ -1206,12 +960,8 @@ document.write(value);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect taint through null coalescing"
-    );
+    assert!(! result.is_empty(), "Should detect taint through null coalescing");
 }
-
 #[test]
 fn test_mixed_array_access() {
     let code = r#"
@@ -1220,12 +970,8 @@ document.write(arr[1]);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect tainted element in mixed array"
-    );
+    assert!(! result.is_empty(), "Should detect tainted element in mixed array");
 }
-
 #[test]
 fn test_jquery_prepend_sink() {
     let code = r#"
@@ -1234,9 +980,8 @@ prepend(content);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect prepend as sink");
+    assert!(! result.is_empty(), "Should detect prepend as sink");
 }
-
 #[test]
 fn test_jquery_after_sink() {
     let code = r#"
@@ -1245,9 +990,8 @@ after(html);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect after as sink");
+    assert!(! result.is_empty(), "Should detect after as sink");
 }
-
 #[test]
 fn test_jquery_before_sink() {
     let code = r#"
@@ -1256,12 +1000,10 @@ before(markup);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect before as sink");
+    assert!(! result.is_empty(), "Should detect before as sink");
 }
-
 #[test]
 fn test_element_text_safe() {
-    // element.text is typically safe (similar to textContent)
     let code = r#"
 let input = location.search;
 element.text = input;
@@ -1269,11 +1011,9 @@ element.text = input;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result.is_empty(),
-        "text property is typically safe and should NOT be detected"
+        result.is_empty(), "text property is typically safe and should NOT be detected"
     );
 }
-
 #[test]
 fn test_reassignment_preserves_taint() {
     let code = r#"
@@ -1285,12 +1025,8 @@ document.write(d);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should preserve taint through multiple reassignments"
-    );
+    assert!(! result.is_empty(), "Should preserve taint through multiple reassignments");
 }
-
 #[test]
 fn test_tainted_array_element_assignment() {
     let code = r#"
@@ -1301,11 +1037,9 @@ document.write(arr[0]);
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should detect computed member assignment taint propagation"
+        ! result.is_empty(), "Should detect computed member assignment taint propagation"
     );
 }
-
 #[test]
 fn test_window_location_source() {
     let code = r#"
@@ -1314,12 +1048,8 @@ document.write(loc);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect window.location as source"
-    );
+    assert!(! result.is_empty(), "Should detect window.location as source");
 }
-
 #[test]
 fn test_complex_binary_expression_chain() {
     let code = r#"
@@ -1329,12 +1059,8 @@ document.write(b);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect taint in complex binary expression"
-    );
+    assert!(! result.is_empty(), "Should detect taint in complex binary expression");
 }
-
 #[test]
 fn test_typeof_does_not_sanitize() {
     let code = r#"
@@ -1344,12 +1070,8 @@ document.write(input);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "typeof should not sanitize tainted variable"
-    );
+    assert!(! result.is_empty(), "typeof should not sanitize tainted variable");
 }
-
 #[test]
 fn test_tainted_in_array_literal_position() {
     let code = r#"
@@ -1359,11 +1081,9 @@ document.write([1, 2, hash][2]);
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should detect tainted data at specific array position"
+        ! result.is_empty(), "Should detect tainted data at specific array position"
     );
 }
-
 #[test]
 fn test_document_document_uri_source() {
     let code = r#"
@@ -1372,12 +1092,8 @@ eval(uri);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect document.documentURI as source"
-    );
+    assert!(! result.is_empty(), "Should detect document.documentURI as source");
 }
-
 #[test]
 fn test_parenthesized_expression() {
     let code = r#"
@@ -1386,12 +1102,8 @@ document.write(value);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should track taint through parenthesized expressions"
-    );
+    assert!(! result.is_empty(), "Should track taint through parenthesized expressions");
 }
-
 #[test]
 fn test_comma_operator_with_tainted() {
     let code = r#"
@@ -1400,10 +1112,7 @@ document.write(result);
     "#;
     let analyzer = AstDomAnalyzer::new();
     let _result = analyzer.analyze(code).unwrap();
-    // Comma operator returns the last value
-    // Test documents current behavior
 }
-
 #[test]
 fn test_combined_logical_operators() {
     let code = r#"
@@ -1415,11 +1124,9 @@ document.write(result);
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should detect taint through combined logical operators"
+        ! result.is_empty(), "Should detect taint through combined logical operators"
     );
 }
-
 #[test]
 fn test_tainted_get_method_call() {
     let code = r#"
@@ -1429,12 +1136,8 @@ fn test_tainted_get_method_call() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should track taint through .get() on tainted object"
-    );
+    assert!(! result.is_empty(), "Should track taint through .get() on tainted object");
 }
-
 #[test]
 fn test_new_url_searchparams() {
     let code = r#"
@@ -1444,11 +1147,9 @@ fn test_new_url_searchparams() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should track taint through new URL(tainted).searchParams"
+        ! result.is_empty(), "Should track taint through new URL(tainted).searchParams"
     );
 }
-
 #[test]
 fn test_urlsearchparams_get_from_location_href_is_normalized_to_location_search() {
     let code = r#"
@@ -1458,16 +1159,13 @@ fn test_urlsearchparams_get_from_location_href_is_normalized_to_location_search(
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect URLSearchParams.get flow");
+    assert!(! result.is_empty(), "Should detect URLSearchParams.get flow");
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "URLSearchParams.get(query)"),
-        "Expected URLSearchParams.get(query) source, got {:?}",
-        result.iter().map(|v| v.source.clone()).collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "URLSearchParams.get(query)"),
+        "Expected URLSearchParams.get(query) source, got {:?}", result.iter().map(| v | v
+        .source.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_domparser_flow_from_urlsearchparams_is_normalized_to_location_search() {
     let code = r#"
@@ -1479,16 +1177,13 @@ fn test_domparser_flow_from_urlsearchparams_is_normalized_to_location_search() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect DOMParser flow");
+    assert!(! result.is_empty(), "Should detect DOMParser flow");
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "URLSearchParams.get(query)"),
-        "Expected URLSearchParams.get(query) source, got {:?}",
-        result.iter().map(|v| v.source.clone()).collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "URLSearchParams.get(query)"),
+        "Expected URLSearchParams.get(query) source, got {:?}", result.iter().map(| v | v
+        .source.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_reparse_url_object_flow_tracks_nested_searchparams() {
     let code = r#"
@@ -1500,19 +1195,13 @@ fn test_reparse_url_object_flow_tracks_nested_searchparams() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
+    assert!(! result.is_empty(), "Should detect reparsed URLSearchParams flow");
     assert!(
-        !result.is_empty(),
-        "Should detect reparsed URLSearchParams flow"
-    );
-    assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "URLSearchParams.get(query)"),
-        "Expected URLSearchParams.get(query) source, got {:?}",
-        result.iter().map(|v| v.source.clone()).collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "URLSearchParams.get(query)"),
+        "Expected URLSearchParams.get(query) source, got {:?}", result.iter().map(| v | v
+        .source.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_reparse_urlsearchparams_set_then_get_tracks_source() {
     let code = r#"
@@ -1524,19 +1213,13 @@ fn test_reparse_urlsearchparams_set_then_get_tracks_source() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
+    assert!(! result.is_empty(), "Should detect URLSearchParams.set/get reparse flow");
     assert!(
-        !result.is_empty(),
-        "Should detect URLSearchParams.set/get reparse flow"
-    );
-    assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source.contains("URLSearchParams.get")),
-        "Expected URLSearchParams-derived source, got {:?}",
-        result.iter().map(|v| v.source.clone()).collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source.contains("URLSearchParams.get")),
+        "Expected URLSearchParams-derived source, got {:?}", result.iter().map(| v | v
+        .source.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_nested_urlsearchparams_blob_flow_preserves_outer_bootstrap_source() {
     let code = r#"
@@ -1548,16 +1231,14 @@ fn test_nested_urlsearchparams_blob_flow_preserves_outer_bootstrap_source() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect nested blob reparse flow");
+    assert!(! result.is_empty(), "Should detect nested blob reparse flow");
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "URLSearchParams.get(blob).get(query)"),
-        "Expected nested URLSearchParams source, got {:?}",
-        result.iter().map(|v| v.source.clone()).collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source ==
+        "URLSearchParams.get(blob).get(query)"),
+        "Expected nested URLSearchParams source, got {:?}", result.iter().map(| v | v
+        .source.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_double_nested_urlsearchparams_blob_flow_preserves_full_chain() {
     let code = r#"
@@ -1571,19 +1252,14 @@ fn test_double_nested_urlsearchparams_blob_flow_preserves_full_chain() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
+    assert!(! result.is_empty(), "Should detect double nested blob reparse flow");
     assert!(
-        !result.is_empty(),
-        "Should detect double nested blob reparse flow"
-    );
-    assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "URLSearchParams.get(blob).get(outer).get(query)"),
-        "Expected double nested URLSearchParams source, got {:?}",
-        result.iter().map(|v| v.source.clone()).collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source ==
+        "URLSearchParams.get(blob).get(outer).get(query)"),
+        "Expected double nested URLSearchParams source, got {:?}", result.iter().map(| v
+        | v.source.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_srcdoc_sink_preserves_precise_urlsearchparams_source() {
     let code = r#"
@@ -1596,16 +1272,12 @@ fn test_srcdoc_sink_preserves_precise_urlsearchparams_source() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result.iter().any(|vuln| vuln.sink == "setAttribute:srcdoc"
-            && vuln.source == "URLSearchParams.get(query)"),
-        "Expected precise URLSearchParams source for srcdoc sink, got {:?}",
-        result
-            .iter()
-            .map(|v| format!("{} -> {}", v.source, v.sink))
-            .collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.sink == "setAttribute:srcdoc" && vuln.source ==
+        "URLSearchParams.get(query)"),
+        "Expected precise URLSearchParams source for srcdoc sink, got {:?}", result
+        .iter().map(| v | format!("{} -> {}", v.source, v.sink)).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_json_parse_taint_propagation() {
     let code = r#"
@@ -1615,12 +1287,8 @@ fn test_json_parse_taint_propagation() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should propagate taint through JSON.parse"
-    );
+    assert!(! result.is_empty(), "Should propagate taint through JSON.parse");
 }
-
 #[test]
 fn test_taint_inside_try_catch() {
     let code = r#"
@@ -1631,9 +1299,8 @@ fn test_taint_inside_try_catch() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect taint inside try block");
+    assert!(! result.is_empty(), "Should detect taint inside try block");
 }
-
 #[test]
 fn test_new_function_with_tainted_arg() {
     let code = r#"
@@ -1642,25 +1309,17 @@ fn test_new_function_with_tainted_arg() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect new Function() with tainted argument"
-    );
+    assert!(! result.is_empty(), "Should detect new Function() with tainted argument");
 }
-
 #[test]
 fn test_new_function_source_label_propagated() {
-    // `new Function(URLSearchParams.get('q'))` previously fell back to
-    // "unknown source" because the NewExpression sink path never asked
-    // for the originating source — exposing it on the finding gives
-    // users actionable provenance (the same way CallExpression sinks do).
     let code = r#"
         let q = new URLSearchParams(location.search).get('q');
         new Function(q);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect tainted new Function()");
+    assert!(! result.is_empty(), "Should detect tainted new Function()");
     let v = &result[0];
     assert_eq!(v.sink, "Function");
     assert_ne!(
@@ -1668,7 +1327,6 @@ fn test_new_function_source_label_propagated() {
         "source must propagate from URLSearchParams.get, not fall back to 'unknown source'"
     );
 }
-
 #[test]
 fn test_execcommand_inserthtml_sink() {
     let code = r#"
@@ -1678,11 +1336,9 @@ fn test_execcommand_inserthtml_sink() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should detect execCommand insertHTML with tainted data"
+        ! result.is_empty(), "Should detect execCommand insertHTML with tainted data"
     );
 }
-
 #[test]
 fn test_assignment_expression_propagates_taint() {
     let code = r#"
@@ -1693,12 +1349,8 @@ fn test_assignment_expression_propagates_taint() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should propagate taint through identifier assignment"
-    );
+    assert!(! result.is_empty(), "Should propagate taint through identifier assignment");
 }
-
 #[test]
 fn test_assignment_in_conditional_branch_propagates_taint() {
     let code = r#"
@@ -1712,11 +1364,10 @@ fn test_assignment_in_conditional_branch_propagates_taint() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should propagate taint through assignment in conditional branches"
     );
 }
-
 #[test]
 fn test_array_push_taint_propagation() {
     let code = r#"
@@ -1726,12 +1377,8 @@ fn test_array_push_taint_propagation() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should propagate taint through Array.push()"
-    );
+    assert!(! result.is_empty(), "Should propagate taint through Array.push()");
 }
-
 #[test]
 fn test_array_splice_taint_propagation() {
     let code = r#"
@@ -1742,11 +1389,10 @@ fn test_array_splice_taint_propagation() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should propagate taint through Array.splice() inserted values"
     );
 }
-
 #[test]
 fn test_function_parameter_taint_interprocedural() {
     let code = r#"
@@ -1759,11 +1405,10 @@ fn test_function_parameter_taint_interprocedural() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should detect tainted argument flowing into sink inside called function"
     );
 }
-
 #[test]
 fn test_function_call_before_declaration_hoisting_flow() {
     let code = r#"
@@ -1776,11 +1421,10 @@ fn test_function_call_before_declaration_hoisting_flow() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should detect tainted flow even when function is declared after call"
     );
 }
-
 #[test]
 fn test_function_parameter_safe_sink_not_detected() {
     let code = r#"
@@ -1792,12 +1436,8 @@ fn test_function_parameter_safe_sink_not_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        result.is_empty(),
-        "textContent inside called function should remain safe"
-    );
+    assert!(result.is_empty(), "textContent inside called function should remain safe");
 }
-
 #[test]
 fn test_function_expression_parameter_taint_interprocedural() {
     let code = r#"
@@ -1810,11 +1450,10 @@ fn test_function_expression_parameter_taint_interprocedural() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should detect tainted argument flowing into function expression sink"
     );
 }
-
 #[test]
 fn test_arrow_function_parameter_taint_interprocedural() {
     let code = r#"
@@ -1827,11 +1466,10 @@ fn test_arrow_function_parameter_taint_interprocedural() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should detect tainted argument flowing into arrow function sink"
     );
 }
-
 #[test]
 fn test_function_return_direct_source_to_sink_argument() {
     let code = r#"
@@ -1843,11 +1481,9 @@ fn test_function_return_direct_source_to_sink_argument() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should detect direct function return source passed to sink"
+        ! result.is_empty(), "Should detect direct function return source passed to sink"
     );
 }
-
 #[test]
 fn test_named_message_event_handler_callback_flow() {
     let code = r#"
@@ -1859,11 +1495,10 @@ fn test_named_message_event_handler_callback_flow() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should detect message event data reaching sink through named callback"
     );
 }
-
 #[test]
 fn test_named_message_event_handler_safe_not_detected() {
     let code = r#"
@@ -1879,7 +1514,6 @@ fn test_named_message_event_handler_safe_not_detected() {
         "Named message callback should not be flagged when using safe sink"
     );
 }
-
 #[test]
 fn test_onmessage_assignment_callback_flow_detected() {
     let code = r#"
@@ -1891,17 +1525,12 @@ fn test_onmessage_assignment_callback_flow_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "BroadcastChannel.message" && vuln.sink == "innerHTML"),
-        "Expected BroadcastChannel.message source, got {:?}",
-        result
-            .iter()
-            .map(|vuln| format!("{} -> {}", vuln.source, vuln.sink))
-            .collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "BroadcastChannel.message" && vuln.sink
+        == "innerHTML"), "Expected BroadcastChannel.message source, got {:?}", result
+        .iter().map(| vuln | format!("{} -> {}", vuln.source, vuln.sink)).collect::< Vec
+        < _ >> ()
     );
 }
-
 #[test]
 fn test_named_onmessage_assignment_callback_flow_detected() {
     let code = r#"
@@ -1914,17 +1543,12 @@ fn test_named_onmessage_assignment_callback_flow_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "MessagePort.message" && vuln.sink == "insertAdjacentHTML"),
-        "Expected MessagePort.message source, got {:?}",
-        result
-            .iter()
-            .map(|vuln| format!("{} -> {}", vuln.source, vuln.sink))
-            .collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "MessagePort.message" && vuln.sink ==
+        "insertAdjacentHTML"), "Expected MessagePort.message source, got {:?}", result
+        .iter().map(| vuln | format!("{} -> {}", vuln.source, vuln.sink)).collect::< Vec
+        < _ >> ()
     );
 }
-
 #[test]
 fn test_message_channel_bootstrap_prefers_message_port_source() {
     let code = r#"
@@ -1942,17 +1566,12 @@ fn test_message_channel_bootstrap_prefers_message_port_source() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "MessagePort.message" && vuln.sink == "insertAdjacentHTML"),
-        "Expected MessagePort.message source for relay, got {:?}",
-        result
-            .iter()
-            .map(|vuln| format!("{} -> {}", vuln.source, vuln.sink))
-            .collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "MessagePort.message" && vuln.sink ==
+        "insertAdjacentHTML"), "Expected MessagePort.message source for relay, got {:?}",
+        result.iter().map(| vuln | format!("{} -> {}", vuln.source, vuln.sink))
+        .collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_service_worker_message_event_source_is_preserved() {
     let code = r#"
@@ -1963,17 +1582,12 @@ fn test_service_worker_message_event_source_is_preserved() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "ServiceWorker.message" && vuln.sink == "innerHTML"),
-        "Expected ServiceWorker.message source, got {:?}",
-        result
-            .iter()
-            .map(|vuln| format!("{} -> {}", vuln.source, vuln.sink))
-            .collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "ServiceWorker.message" && vuln.sink ==
+        "innerHTML"), "Expected ServiceWorker.message source, got {:?}", result.iter()
+        .map(| vuln | format!("{} -> {}", vuln.source, vuln.sink)).collect::< Vec < _ >>
+        ()
     );
 }
-
 #[test]
 fn test_event_source_message_event_source_is_preserved() {
     let code = r#"
@@ -1985,17 +1599,12 @@ fn test_event_source_message_event_source_is_preserved() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "EventSource.message" && vuln.sink == "innerHTML"),
-        "Expected EventSource.message source, got {:?}",
-        result
-            .iter()
-            .map(|vuln| format!("{} -> {}", vuln.source, vuln.sink))
-            .collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "EventSource.message" && vuln.sink ==
+        "innerHTML"), "Expected EventSource.message source, got {:?}", result.iter()
+        .map(| vuln | format!("{} -> {}", vuln.source, vuln.sink)).collect::< Vec < _ >>
+        ()
     );
 }
-
 #[test]
 fn test_event_source_onmessage_source_is_preserved() {
     let code = r#"
@@ -2007,17 +1616,13 @@ fn test_event_source_onmessage_source_is_preserved() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "EventSource.message" && vuln.sink == "insertAdjacentHTML"),
-        "Expected EventSource.message source for onmessage, got {:?}",
-        result
-            .iter()
-            .map(|vuln| format!("{} -> {}", vuln.source, vuln.sink))
-            .collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "EventSource.message" && vuln.sink ==
+        "insertAdjacentHTML"),
+        "Expected EventSource.message source for onmessage, got {:?}", result.iter()
+        .map(| vuln | format!("{} -> {}", vuln.source, vuln.sink)).collect::< Vec < _ >>
+        ()
     );
 }
-
 #[test]
 fn test_websocket_onmessage_source_is_preserved() {
     let code = r#"
@@ -2029,17 +1634,11 @@ fn test_websocket_onmessage_source_is_preserved() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "WebSocket.message" && vuln.sink == "innerHTML"),
-        "Expected WebSocket.message source, got {:?}",
-        result
-            .iter()
-            .map(|vuln| format!("{} -> {}", vuln.source, vuln.sink))
-            .collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "WebSocket.message" && vuln.sink ==
+        "innerHTML"), "Expected WebSocket.message source, got {:?}", result.iter().map(|
+        vuln | format!("{} -> {}", vuln.source, vuln.sink)).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_shared_worker_message_source_is_preserved() {
     let code = r#"
@@ -2053,18 +1652,12 @@ fn test_shared_worker_message_source_is_preserved() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "SharedWorker.message"
-                && vuln.sink == "createContextualFragment"),
-        "Expected SharedWorker.message source, got {:?}",
-        result
-            .iter()
-            .map(|vuln| format!("{} -> {}", vuln.source, vuln.sink))
-            .collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "SharedWorker.message" && vuln.sink ==
+        "createContextualFragment"), "Expected SharedWorker.message source, got {:?}",
+        result.iter().map(| vuln | format!("{} -> {}", vuln.source, vuln.sink))
+        .collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_storage_event_newvalue_detected_for_custom_param_name() {
     let code = r#"
@@ -2075,17 +1668,12 @@ fn test_storage_event_newvalue_detected_for_custom_param_name() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "event.newValue" && vuln.sink == "innerHTML"),
-        "Expected event.newValue source for storage event, got {:?}",
-        result
-            .iter()
-            .map(|vuln| format!("{} -> {}", vuln.source, vuln.sink))
-            .collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "event.newValue" && vuln.sink ==
+        "innerHTML"), "Expected event.newValue source for storage event, got {:?}",
+        result.iter().map(| vuln | format!("{} -> {}", vuln.source, vuln.sink))
+        .collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_storage_event_oldvalue_detected_for_function_expression() {
     let code = r#"
@@ -2096,17 +1684,12 @@ fn test_storage_event_oldvalue_detected_for_function_expression() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        result
-            .iter()
-            .any(|vuln| vuln.source == "event.oldValue" && vuln.sink == "insertAdjacentHTML"),
-        "Expected event.oldValue source for storage event, got {:?}",
-        result
-            .iter()
-            .map(|vuln| format!("{} -> {}", vuln.source, vuln.sink))
-            .collect::<Vec<_>>()
+        result.iter().any(| vuln | vuln.source == "event.oldValue" && vuln.sink ==
+        "insertAdjacentHTML"),
+        "Expected event.oldValue source for storage event, got {:?}", result.iter().map(|
+        vuln | format!("{} -> {}", vuln.source, vuln.sink)).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn test_computed_member_innerhtml_assignment_detected() {
     let code = r#"
@@ -2116,12 +1699,8 @@ fn test_computed_member_innerhtml_assignment_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect computed innerHTML assignment sink"
-    );
+    assert!(! result.is_empty(), "Should detect computed innerHTML assignment sink");
 }
-
 #[test]
 fn test_computed_member_location_href_assignment_detected() {
     let code = r#"
@@ -2130,12 +1709,8 @@ fn test_computed_member_location_href_assignment_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect computed location.href assignment sink"
-    );
+    assert!(! result.is_empty(), "Should detect computed location.href assignment sink");
 }
-
 #[test]
 fn test_computed_member_document_write_call_detected() {
     let code = r#"
@@ -2145,11 +1720,9 @@ fn test_computed_member_document_write_call_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should detect computed member sink call document['write']"
+        ! result.is_empty(), "Should detect computed member sink call document['write']"
     );
 }
-
 #[test]
 fn test_computed_member_insertadjacenthtml_call_detected() {
     let code = r#"
@@ -2159,12 +1732,8 @@ fn test_computed_member_insertadjacenthtml_call_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect computed insertAdjacentHTML sink call"
-    );
+    assert!(! result.is_empty(), "Should detect computed insertAdjacentHTML sink call");
 }
-
 #[test]
 fn test_object_html_property_assignment_not_sink_by_itself() {
     let code = r#"
@@ -2178,7 +1747,6 @@ fn test_object_html_property_assignment_not_sink_by_itself() {
         "Object html property assignment should not be treated as direct sink"
     );
 }
-
 #[test]
 fn test_object_html_property_then_real_sink_reports_only_real_sink() {
     let code = r#"
@@ -2189,13 +1757,11 @@ fn test_object_html_property_then_real_sink_reports_only_real_sink() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert_eq!(
-        result.len(),
-        1,
+        result.len(), 1,
         "Should report only actual sink usage, not property assignment pseudo-sink"
     );
     assert_eq!(result[0].sink, "document.write");
 }
-
 #[test]
 fn test_sink_call_wrapper_detected() {
     let code = r#"
@@ -2204,12 +1770,8 @@ fn test_sink_call_wrapper_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect sink invocation via .call wrapper"
-    );
+    assert!(! result.is_empty(), "Should detect sink invocation via .call wrapper");
 }
-
 #[test]
 fn test_sink_apply_wrapper_detected() {
     let code = r#"
@@ -2217,12 +1779,8 @@ fn test_sink_apply_wrapper_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect sink invocation via .apply wrapper"
-    );
+    assert!(! result.is_empty(), "Should detect sink invocation via .apply wrapper");
 }
-
 #[test]
 fn test_bound_sink_alias_detected() {
     let code = r#"
@@ -2232,9 +1790,8 @@ fn test_bound_sink_alias_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(!result.is_empty(), "Should detect sink through bound alias");
+    assert!(! result.is_empty(), "Should detect sink through bound alias");
 }
-
 #[test]
 fn test_object_method_summary_flow_detected() {
     let code = r#"
@@ -2248,11 +1805,9 @@ fn test_object_method_summary_flow_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should detect object literal method inter-procedural flow"
+        ! result.is_empty(), "Should detect object literal method inter-procedural flow"
     );
 }
-
 #[test]
 fn test_class_instance_method_summary_flow_detected() {
     let code = r#"
@@ -2267,11 +1822,9 @@ fn test_class_instance_method_summary_flow_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should detect class instance method inter-procedural flow"
+        ! result.is_empty(), "Should detect class instance method inter-procedural flow"
     );
 }
-
 #[test]
 fn test_class_static_method_summary_flow_detected() {
     let code = r#"
@@ -2285,11 +1838,9 @@ fn test_class_static_method_summary_flow_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should detect class static method inter-procedural flow"
+        ! result.is_empty(), "Should detect class static method inter-procedural flow"
     );
 }
-
 #[test]
 fn test_summary_call_wrapper_detected() {
     let code = r#"
@@ -2300,12 +1851,8 @@ fn test_summary_call_wrapper_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect summary flow through .call wrapper"
-    );
+    assert!(! result.is_empty(), "Should detect summary flow through .call wrapper");
 }
-
 #[test]
 fn test_summary_apply_wrapper_detected() {
     let code = r#"
@@ -2316,12 +1863,8 @@ fn test_summary_apply_wrapper_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect summary flow through .apply wrapper"
-    );
+    assert!(! result.is_empty(), "Should detect summary flow through .apply wrapper");
 }
-
 #[test]
 fn test_bound_object_method_summary_detected() {
     let code = r#"
@@ -2335,12 +1878,8 @@ fn test_bound_object_method_summary_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect bound object method summary flow"
-    );
+    assert!(! result.is_empty(), "Should detect bound object method summary flow");
 }
-
 #[test]
 fn test_dynamic_setattribute_name_concat_detected() {
     let code = r#"
@@ -2349,12 +1888,8 @@ fn test_dynamic_setattribute_name_concat_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect dangerous dynamic setAttribute name"
-    );
+    assert!(! result.is_empty(), "Should detect dangerous dynamic setAttribute name");
 }
-
 #[test]
 fn test_dynamic_setattribute_safe_name_concat_not_detected() {
     let code = r#"
@@ -2363,12 +1898,8 @@ fn test_dynamic_setattribute_safe_name_concat_not_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        result.is_empty(),
-        "Should not detect safe dynamic setAttribute name"
-    );
+    assert!(result.is_empty(), "Should not detect safe dynamic setAttribute name");
 }
-
 #[test]
 fn test_dynamic_execcommand_name_concat_detected() {
     let code = r#"
@@ -2377,12 +1908,8 @@ fn test_dynamic_execcommand_name_concat_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect dynamic execCommand insertHTML name"
-    );
+    assert!(! result.is_empty(), "Should detect dynamic execCommand insertHTML name");
 }
-
 #[test]
 fn test_bound_source_alias_taint_detected() {
     let code = r#"
@@ -2393,11 +1920,9 @@ fn test_bound_source_alias_taint_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should propagate source taint through bound source alias"
+        ! result.is_empty(), "Should propagate source taint through bound source alias"
     );
 }
-
 #[test]
 fn test_bound_summary_prebound_tainted_arg_detected() {
     let code = r#"
@@ -2410,11 +1935,10 @@ fn test_bound_summary_prebound_tainted_arg_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should detect tainted pre-bound argument through function summary"
     );
 }
-
 #[test]
 fn test_bound_sink_prebound_tainted_arg_detected() {
     let code = r#"
@@ -2424,11 +1948,9 @@ fn test_bound_sink_prebound_tainted_arg_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should detect tainted pre-bound argument to sink alias"
+        ! result.is_empty(), "Should detect tainted pre-bound argument to sink alias"
     );
 }
-
 #[test]
 fn test_bound_object_method_prebound_tainted_arg_detected() {
     let code = r#"
@@ -2443,11 +1965,10 @@ fn test_bound_object_method_prebound_tainted_arg_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should detect tainted pre-bound argument to bound object method"
     );
 }
-
 #[test]
 fn test_bound_return_prebound_arg_taints_sink() {
     let code = r#"
@@ -2459,12 +1980,8 @@ fn test_bound_return_prebound_arg_taints_sink() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect tainted return from pre-bound argument"
-    );
+    assert!(! result.is_empty(), "Should detect tainted return from pre-bound argument");
 }
-
 #[test]
 fn test_bound_summary_prebound_safe_literal_not_detected() {
     let code = r#"
@@ -2476,12 +1993,8 @@ fn test_bound_summary_prebound_safe_literal_not_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        result.is_empty(),
-        "Safe literal pre-bound argument should not be detected"
-    );
+    assert!(result.is_empty(), "Safe literal pre-bound argument should not be detected");
 }
-
 #[test]
 fn test_computed_member_dynamic_property_sink_call_detected() {
     let code = r#"
@@ -2491,11 +2004,10 @@ fn test_computed_member_dynamic_property_sink_call_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should detect sink call when computed property name is statically resolvable"
     );
 }
-
 #[test]
 fn test_computed_member_dynamic_wrapper_property_call_detected() {
     let code = r#"
@@ -2505,11 +2017,10 @@ fn test_computed_member_dynamic_wrapper_property_call_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should detect wrapper sink call when wrapper property is computed"
     );
 }
-
 #[test]
 fn test_computed_member_dynamic_non_sink_property_not_detected() {
     let code = r#"
@@ -2518,12 +2029,8 @@ fn test_computed_member_dynamic_non_sink_property_not_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        result.is_empty(),
-        "Non-sink computed member should not be flagged"
-    );
+    assert!(result.is_empty(), "Non-sink computed member should not be flagged");
 }
-
 #[test]
 fn test_bind_chain_sink_alias_detected() {
     let code = r#"
@@ -2533,12 +2040,8 @@ fn test_bind_chain_sink_alias_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should preserve taint through chained bind aliases"
-    );
+    assert!(! result.is_empty(), "Should preserve taint through chained bind aliases");
 }
-
 #[test]
 fn test_bound_sink_alias_call_wrapper_detected() {
     let code = r#"
@@ -2547,12 +2050,8 @@ fn test_bound_sink_alias_call_wrapper_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect sink alias invoked via .call wrapper"
-    );
+    assert!(! result.is_empty(), "Should detect sink alias invoked via .call wrapper");
 }
-
 #[test]
 fn test_bound_sink_alias_apply_wrapper_detected() {
     let code = r#"
@@ -2561,12 +2060,8 @@ fn test_bound_sink_alias_apply_wrapper_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect sink alias invoked via .apply wrapper"
-    );
+    assert!(! result.is_empty(), "Should detect sink alias invoked via .apply wrapper");
 }
-
 #[test]
 fn test_summary_apply_wrapper_param_index_precision_detected() {
     let code = r#"
@@ -2578,11 +2073,9 @@ fn test_summary_apply_wrapper_param_index_precision_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should map apply array index to correct sink parameter"
+        ! result.is_empty(), "Should map apply array index to correct sink parameter"
     );
 }
-
 #[test]
 fn test_summary_apply_wrapper_non_sink_param_tainted_not_detected() {
     let code = r#"
@@ -2598,7 +2091,6 @@ fn test_summary_apply_wrapper_non_sink_param_tainted_not_detected() {
         "Tainted non-sink parameter should not trigger apply wrapper finding"
     );
 }
-
 #[test]
 fn test_bound_summary_call_wrapper_detected() {
     let code = r#"
@@ -2611,11 +2103,9 @@ fn test_bound_summary_call_wrapper_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should detect summary alias invoked through call wrapper"
+        ! result.is_empty(), "Should detect summary alias invoked through call wrapper"
     );
 }
-
 #[test]
 fn test_bound_summary_apply_wrapper_with_prebound_index_detected() {
     let code = r#"
@@ -2628,11 +2118,10 @@ fn test_bound_summary_apply_wrapper_with_prebound_index_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should respect pre-bound args when mapping apply wrapper parameter index"
     );
 }
-
 #[test]
 fn test_reflect_apply_sink_detected() {
     let code = r#"
@@ -2640,12 +2129,8 @@ fn test_reflect_apply_sink_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect sink invocation via Reflect.apply"
-    );
+    assert!(! result.is_empty(), "Should detect sink invocation via Reflect.apply");
 }
-
 #[test]
 fn test_reflect_apply_bound_sink_alias_detected() {
     let code = r#"
@@ -2655,11 +2140,10 @@ fn test_reflect_apply_bound_sink_alias_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should detect bound sink alias invocation via Reflect.apply"
     );
 }
-
 #[test]
 fn test_reflect_apply_summary_flow_detected() {
     let code = r#"
@@ -2670,12 +2154,8 @@ fn test_reflect_apply_summary_flow_detected() {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
-    assert!(
-        !result.is_empty(),
-        "Should detect summary flow through Reflect.apply"
-    );
+    assert!(! result.is_empty(), "Should detect summary flow through Reflect.apply");
 }
-
 #[test]
 fn test_reflect_apply_summary_non_sink_param_tainted_not_detected() {
     let code = r#"
@@ -2691,7 +2171,6 @@ fn test_reflect_apply_summary_non_sink_param_tainted_not_detected() {
         "Tainted non-sink parameter should not trigger Reflect.apply summary finding"
     );
 }
-
 #[test]
 fn test_reflect_apply_source_return_taints_sink() {
     let code = r#"
@@ -2701,11 +2180,10 @@ fn test_reflect_apply_source_return_taints_sink() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should propagate source taint through Reflect.apply return value"
     );
 }
-
 #[test]
 fn test_reflect_apply_setattribute_dangerous_detected() {
     let code = r#"
@@ -2715,11 +2193,9 @@ fn test_reflect_apply_setattribute_dangerous_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should detect dangerous setAttribute via Reflect.apply"
+        ! result.is_empty(), "Should detect dangerous setAttribute via Reflect.apply"
     );
 }
-
 #[test]
 fn test_reflect_apply_setattribute_safe_attr_not_detected() {
     let code = r#"
@@ -2733,7 +2209,6 @@ fn test_reflect_apply_setattribute_safe_attr_not_detected() {
         "Safe setAttribute attribute should not be detected via Reflect.apply"
     );
 }
-
 #[test]
 fn test_reflect_apply_execcommand_insert_html_detected() {
     let code = r#"
@@ -2742,11 +2217,9 @@ fn test_reflect_apply_execcommand_insert_html_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
-        "Should detect execCommand insertHTML via Reflect.apply"
+        ! result.is_empty(), "Should detect execCommand insertHTML via Reflect.apply"
     );
 }
-
 #[test]
 fn test_reflect_construct_function_tainted_detected() {
     let code = r#"
@@ -2755,11 +2228,10 @@ fn test_reflect_construct_function_tainted_detected() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(code).unwrap();
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "Should detect tainted Function constructor invocation via Reflect.construct"
     );
 }
-
 #[test]
 fn test_reflect_construct_function_safe_literal_not_detected() {
     let code = r#"
@@ -2772,13 +2244,8 @@ fn test_reflect_construct_function_safe_literal_not_detected() {
         "Safe literal code should not be detected via Reflect.construct"
     );
 }
-
 #[test]
 fn test_self_location_hash_recognised_as_source() {
-    // Regression for the xss-game L3 hash source: `self === window` so
-    // `self.location.hash` taints just like `location.hash`. Without
-    // `self.location` in DOM_SOURCES the analyzer recurses past the
-    // alias and gives up at the bare `self` identifier.
     let js = r#"
 function chooseTab(num) {
   $('#tabContent').html(num);
@@ -2787,23 +2254,12 @@ chooseTab(self.location.hash);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(js).expect("parses");
-    assert_eq!(
-        result.len(),
-        1,
-        "self.location.hash must taint chooseTab arg"
-    );
+    assert_eq!(result.len(), 1, "self.location.hash must taint chooseTab arg");
     assert!(result[0].source.contains("location"));
     assert_eq!(result[0].sink, "html");
 }
-
 #[test]
 fn test_function_expression_body_in_window_onload_assignment_is_walked() {
-    // Regression for the xss-game L3 outer wrapper: the call that
-    // feeds the tainted source into `chooseTab` lives inside an
-    // anonymous function expression assigned to `window.onload`. The
-    // analyzer used to stop at the assignment RHS — only function
-    // *declarations* had their bodies walked at module scope — so the
-    // sink summary never fired.
     let js = r#"
 function chooseTab(num) {
   $('#tabContent').html(num);
@@ -2815,15 +2271,12 @@ window.onload = function() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(js).expect("parses");
     assert_eq!(
-        result.len(),
-        1,
+        result.len(), 1,
         "function-expression body inside window.onload assignment must be walked"
     );
 }
-
 #[test]
 fn test_arrow_function_expression_body_in_assignment_is_walked() {
-    // Same fix covers arrow-function expressions in assignments.
     let js = r#"
 function chooseTab(num) {
   $('#tabContent').html(num);
@@ -2836,14 +2289,8 @@ window.onload = () => {
     let result = analyzer.analyze(js).expect("parses");
     assert_eq!(result.len(), 1);
 }
-
 #[test]
 fn test_xss_game_level3_full_pattern() {
-    // Full xss-game L3 shape — kept verbatim from the live page so
-    // future analyzer refactors don't silently lose it. The hash
-    // flows through `unescape`, then through `chooseTab`'s parameter,
-    // then concatenated into an HTML string, then handed to jQuery
-    // `.html()`. Every link in the chain must be tracked.
     let js = r#"
 function chooseTab(num) {
   var html = "Image " + parseInt(num) + "<br>";
@@ -2857,22 +2304,16 @@ window.onload = function() {
     let analyzer = AstDomAnalyzer::new();
     let result = analyzer.analyze(js).expect("parses");
     assert!(
-        !result.is_empty(),
+        ! result.is_empty(),
         "xss-game L3 full pattern must produce at least one DOM XSS finding"
     );
     let v = &result[0];
     assert!(
-        v.source.contains("location"),
-        "source should mention location (got {})",
-        v.source
+        v.source.contains("location"), "source should mention location (got {})", v
+        .source
     );
     assert_eq!(v.sink, "html");
 }
-
-// Coverage matrix for the modern SPA shapes that real-world apps lean
-// on. Pin them as regression tests so a future analyzer refactor
-// doesn't silently drop coverage.
-
 #[test]
 fn detects_postmessage_function_handler_to_innerhtml() {
     let js = r#"
@@ -2883,12 +2324,10 @@ window.addEventListener("message", function(e) {
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        r.iter()
-            .any(|v| v.source.contains("data") && v.sink == "innerHTML"),
+        r.iter().any(| v | v.source.contains("data") && v.sink == "innerHTML"),
         "postMessage function handler must surface event.data → innerHTML"
     );
 }
-
 #[test]
 fn detects_postmessage_arrow_handler_to_innerhtml() {
     let js = r#"
@@ -2898,12 +2337,8 @@ window.addEventListener("message", (e) => {
 "#;
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
-    assert!(
-        r.iter()
-            .any(|v| v.source.contains("data") && v.sink == "innerHTML")
-    );
+    assert!(r.iter().any(| v | v.source.contains("data") && v.sink == "innerHTML"));
 }
-
 #[test]
 fn detects_template_literal_substitution_into_innerhtml() {
     let js = r#"
@@ -2913,12 +2348,10 @@ document.body.innerHTML = `<h1>Hello ${name}</h1>`;
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        r.iter()
-            .any(|v| v.source.contains("location.hash") && v.sink == "innerHTML"),
+        r.iter().any(| v | v.source.contains("location.hash") && v.sink == "innerHTML"),
         "template-literal substitution must propagate the hash taint into innerHTML"
     );
 }
-
 #[test]
 fn detects_direct_script_src_assignment_from_hash() {
     let js = r#"
@@ -2928,12 +2361,8 @@ document.head.appendChild(s);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
-    assert!(
-        r.iter()
-            .any(|v| v.source.contains("location.hash") && v.sink == "src")
-    );
+    assert!(r.iter().any(| v | v.source.contains("location.hash") && v.sink == "src"));
 }
-
 #[test]
 fn detects_json_parse_property_access_into_innerhtml() {
     let js = r#"
@@ -2943,12 +2372,10 @@ document.body.innerHTML = cfg.title;
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        r.iter()
-            .any(|v| v.source.contains("location.hash") && v.sink == "innerHTML"),
+        r.iter().any(| v | v.source.contains("location.hash") && v.sink == "innerHTML"),
         "JSON.parse(tainted) → property access → innerHTML must surface"
     );
 }
-
 #[test]
 fn detects_set_html_unsafe_method_call() {
     let js = r#"
@@ -2958,15 +2385,12 @@ el.setHTMLUnsafe(location.hash.slice(1));
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        r.iter()
-            .any(|v| v.source.contains("location.hash") && v.sink == "setHTMLUnsafe"),
-        "setHTMLUnsafe is an explicit-unsafe HTML parsing sink: got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.source.contains("location.hash") && v.sink ==
+        "setHTMLUnsafe"),
+        "setHTMLUnsafe is an explicit-unsafe HTML parsing sink: got {:?}", r.iter().map(|
+        v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn detects_script_text_assignment_from_hash() {
     let js = r#"
@@ -2977,15 +2401,12 @@ document.body.appendChild(s);
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        r.iter()
-            .any(|v| v.source.contains("location.hash") && v.sink == "script.text"),
-        "script.text assignment runs the value as JS once appended: got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.source.contains("location.hash") && v.sink ==
+        "script.text"),
+        "script.text assignment runs the value as JS once appended: got {:?}", r.iter()
+        .map(| v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn detects_script_text_content_assignment_from_search() {
     let js = r#"
@@ -2997,20 +2418,13 @@ document.body.appendChild(s);
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        r.iter().any(|v| v.sink == "script.textContent"),
+        r.iter().any(| v | v.sink == "script.textContent"),
         "script.textContent assignment from URLSearchParams.get must surface: got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().map(| v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn detects_script_inner_html_assignment_without_duplicate_finding() {
-    // `s.innerHTML = tainted` where `s` is a script element must be
-    // reported as `script.innerHTML` (the form the PoC generator emits
-    // raw JS for). The generic `innerHTML` sink path must NOT fire in
-    // addition — otherwise the same line surfaces twice.
     let js = r#"
 const s = document.createElement('script');
 s.innerHTML = location.hash.slice(1);
@@ -3018,21 +2432,22 @@ document.body.appendChild(s);
 "#;
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
-    let script_findings: Vec<_> = r.iter().filter(|v| v.sink == "script.innerHTML").collect();
+    let script_findings: Vec<_> = r
+        .iter()
+        .filter(|v| v.sink == "script.innerHTML")
+        .collect();
     let generic_findings: Vec<_> = r.iter().filter(|v| v.sink == "innerHTML").collect();
     assert_eq!(
-        script_findings.len(),
-        1,
-        "expected exactly one script.innerHTML finding; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        script_findings.len(), 1,
+        "expected exactly one script.innerHTML finding; got {:?}", r.iter().map(| v | v
+        .sink.clone()).collect::< Vec < _ >> ()
     );
     assert!(
         generic_findings.is_empty(),
-        "script-element sink must suppress the generic innerHTML report; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        "script-element sink must suppress the generic innerHTML report; got {:?}", r
+        .iter().map(| v | v.sink.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn script_text_sink_does_not_fire_on_div_element() {
     let js = r#"
@@ -3042,19 +2457,13 @@ d.text = location.hash.slice(1);
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        !r.iter().any(|v| v.sink.starts_with("script.")),
-        ".text on a non-script element is not a sink; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        ! r.iter().any(| v | v.sink.starts_with("script.")),
+        ".text on a non-script element is not a sink; got {:?}", r.iter().map(| v | v
+        .sink.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn detects_get_element_by_id_script_element_inline_inner_text() {
-    // Matches xssmaze dom-level9: an empty <script id="scriptTag"></script>
-    // placeholder, then an inline `getElementById('scriptTag').innerText = tainted`
-    // populates it. The HTML pre-scan tells the analyzer that `scriptTag`
-    // is a script-element id, so the inline call resolves to a script
-    // element and the assignment must be reported as a JS-eval sink.
     let js = r#"
 const urlParams = new URL(location.href).searchParams;
 const query = urlParams.get('query');
@@ -3064,38 +2473,28 @@ document.getElementById('scriptTag').innerText = query;
         .with_script_element_ids(std::iter::once("scriptTag".to_string()).collect());
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        r.iter().any(|v| v.sink == "script.innerText"),
+        r.iter().any(| v | v.sink == "script.innerText"),
         "inline getElementById('script-id').innerText must be a JS-eval sink; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().map(| v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn get_element_by_id_script_sink_requires_html_context() {
-    // Without an HTML pre-scan, `getElementById('whatever')` could be any
-    // element — we must not surface `.innerText` assignments as a JS-eval
-    // sink in that case.
     let js = r#"
 const urlParams = new URL(location.href).searchParams;
 const query = urlParams.get('query');
 document.getElementById('whatever').innerText = query;
 "#;
-    let analyzer = AstDomAnalyzer::new(); // no script_element_ids supplied
+    let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        !r.iter().any(|v| v.sink.starts_with("script.")),
+        ! r.iter().any(| v | v.sink.starts_with("script.")),
         "getElementById without HTML context must not be claimed as script element; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        r.iter().map(| v | v.sink.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn get_element_by_id_non_script_id_is_not_script_element() {
-    // The HTML pre-scan only seeds ids whose tag is `<script>`. A page
-    // with `<div id="output">` and `<script id="scriptTag">` must yield
-    // only `scriptTag` — assignments on `output.innerText` stay benign.
     let js = r#"
 const urlParams = new URL(location.href).searchParams;
 const query = urlParams.get('query');
@@ -3105,16 +2504,13 @@ document.getElementById('output').innerText = query;
         .with_script_element_ids(std::iter::once("scriptTag".to_string()).collect());
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        !r.iter().any(|v| v.sink.starts_with("script.")),
-        ".innerText on a non-script element id must not surface; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        ! r.iter().any(| v | v.sink.starts_with("script.")),
+        ".innerText on a non-script element id must not surface; got {:?}", r.iter()
+        .map(| v | v.sink.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn detects_query_selector_script_inner_text_pure_ast() {
-    // `document.querySelector('script')` returns the first script element
-    // without needing HTML context — the selector itself declares the tag.
     let js = r#"
 const q = new URLSearchParams(location.search).get('q');
 document.querySelector('script').textContent = q;
@@ -3122,14 +2518,11 @@ document.querySelector('script').textContent = q;
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        r.iter().any(|v| v.sink == "script.textContent"),
-        "querySelector('script') resolves to a script element; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "script.textContent"),
+        "querySelector('script') resolves to a script element; got {:?}", r.iter().map(|
+        v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn detects_document_scripts_index_inner_text_pure_ast() {
     let js = r#"
@@ -3139,14 +2532,11 @@ document.scripts[0].innerText = q;
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        r.iter().any(|v| v.sink == "script.innerText"),
-        "document.scripts[N] is a script element; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "script.innerText"),
+        "document.scripts[N] is a script element; got {:?}", r.iter().map(| v | (v.source
+        .clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn detects_get_elements_by_tag_name_script_index_text() {
     let js = r#"
@@ -3156,20 +2546,13 @@ document.getElementsByTagName('script')[0].text = q;
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        r.iter().any(|v| v.sink == "script.text"),
-        "getElementsByTagName('script')[N] is a script element; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "script.text"),
+        "getElementsByTagName('script')[N] is a script element; got {:?}", r.iter().map(|
+        v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn query_selector_combinator_selector_does_not_resolve_to_script() {
-    // `'div script'` ends in `script` but is a descendant combinator —
-    // play it safe and don't claim resolution without real CSS parsing.
-    // What we actually want to assert is the *negative* direction: the
-    // text-property assignment must not be reported as a script.* sink.
     let js = r#"
 const q = new URLSearchParams(location.search).get('q');
 document.querySelector('div script').textContent = q;
@@ -3177,12 +2560,11 @@ document.querySelector('div script').textContent = q;
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        !r.iter().any(|v| v.sink.starts_with("script.")),
-        "descendant combinator must not resolve statically; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        ! r.iter().any(| v | v.sink.starts_with("script.")),
+        "descendant combinator must not resolve statically; got {:?}", r.iter().map(| v |
+        v.sink.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn clipboard_get_data_is_recognised_as_source() {
     let js = r#"
@@ -3193,20 +2575,13 @@ document.addEventListener('paste', function(e) {
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        r.iter()
-            .any(|v| v.sink == "innerHTML" && v.source.contains("clipboardData")),
-        "paste-event clipboardData.getData → innerHTML must surface; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "innerHTML" && v.source.contains("clipboardData")),
+        "paste-event clipboardData.getData → innerHTML must surface; got {:?}", r
+        .iter().map(| v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn native_element_append_is_not_a_sink() {
-    // `Element.prototype.append(string)` inserts the string as a Text node
-    // — no HTML parsing — so a tainted argument is not exploitable. The
-    // analyzer must not flag this shape.
     let js = r#"
 const q = new URLSearchParams(location.search).get('q');
 document.getElementById('out').append(q);
@@ -3214,12 +2589,10 @@ document.getElementById('out').append(q);
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        r.is_empty(),
-        "native el.append(tainted) is not an XSS sink; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        r.is_empty(), "native el.append(tainted) is not an XSS sink; got {:?}", r.iter()
+        .map(| v | v.sink.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn native_element_prepend_after_before_are_not_sinks() {
     let js = r#"
@@ -3232,15 +2605,12 @@ document.getElementById('c').before(q);
     let r = analyzer.analyze(js).expect("parses");
     assert!(
         r.is_empty(),
-        "native el.prepend/.after/.before(tainted) are not XSS sinks; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        "native el.prepend/.after/.before(tainted) are not XSS sinks; got {:?}", r.iter()
+        .map(| v | v.sink.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn jquery_append_remains_a_sink() {
-    // jQuery's `.append(html)` invokes innerHTML semantics — a tainted
-    // string argument is exploitable, so the analyzer must still flag it.
     let js = r#"
 const q = new URLSearchParams(location.search).get('q');
 $('#out').append(q);
@@ -3248,17 +2618,13 @@ $('#out').append(q);
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        r.iter().any(|v| v.sink == "append"),
-        "jQuery $(...).append(tainted) must surface; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "append"),
+        "jQuery $(...).append(tainted) must surface; got {:?}", r.iter().map(| v | v.sink
+        .clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn jquery_chained_append_remains_a_sink() {
-    // `$('#x').find('.y').append(tainted)` — the chain must still be
-    // recognised as a jQuery receiver even through an intermediate
-    // method call.
     let js = r#"
 const q = new URLSearchParams(location.search).get('q');
 $('#root').find('.target').append(q);
@@ -3266,32 +2632,24 @@ $('#root').find('.target').append(q);
     let analyzer = AstDomAnalyzer::new();
     let r = analyzer.analyze(js).expect("parses");
     assert!(
-        r.iter().any(|v| v.sink == "append"),
-        "jQuery chained .find().append(tainted) must surface; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "append"),
+        "jQuery chained .find().append(tainted) must surface; got {:?}", r.iter().map(| v
+        | v.sink.clone()).collect::< Vec < _ >> ()
     );
 }
-
-// ===== Issue #1021: jQuery $() / jQuery() selector-to-HTML constructor =====
-
 #[test]
 fn jquery_constructor_hash_to_html_is_sink() {
-    // xssmaze /jquery/level1/ — $(location.hash) builds DOM nodes.
     let js = r#"
 var target = decodeURIComponent(location.hash.slice(1));
 if (target) { $(target).appendTo('#content'); }
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter()
-            .any(|v| v.sink == "jQuery$" && v.source.contains("location.hash")),
-        "jQuery $() constructor on tainted hash must be a sink; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "jQuery$" && v.source.contains("location.hash")),
+        "jQuery $() constructor on tainted hash must be a sink; got {:?}", r.iter().map(|
+        v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn jquery_constructor_jquery_alias_is_sink() {
     let js = r#"
@@ -3300,41 +2658,34 @@ jQuery(t);
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter().any(|v| v.sink == "jQuery$"),
-        "jQuery() alias constructor must be a sink; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "jQuery$"),
+        "jQuery() alias constructor must be a sink; got {:?}", r.iter().map(| v | v.sink
+        .clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn jquery_constructor_name_source_is_sink() {
     let js = r#"$(window.name);"#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter().any(|v| v.sink == "jQuery$"),
-        "jQuery $() on window.name must be a sink; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "jQuery$"),
+        "jQuery $() on window.name must be a sink; got {:?}", r.iter().map(| v | v.sink
+        .clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn jquery_constructor_id_selector_prefix_suppressed() {
-    // `$('#' + tainted)` is pinned into selector mode by the leading '#',
-    // so the tainted tail can never open an HTML tag — no finding.
     let js = r#"
 var t = location.hash.slice(1);
 $('#' + t);
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        !r.iter().any(|v| v.sink == "jQuery$"),
-        "selector-prefixed $('#'+t) must NOT fire; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        ! r.iter().any(| v | v.sink == "jQuery$"),
+        "selector-prefixed $('#'+t) must NOT fire; got {:?}", r.iter().map(| v | (v
+        .source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn jquery_constructor_class_selector_prefix_suppressed() {
     let js = r#"
@@ -3343,40 +2694,33 @@ $('.item-' + t);
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        !r.iter().any(|v| v.sink == "jQuery$"),
-        "selector-prefixed $('.x'+t) must NOT fire; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        ! r.iter().any(| v | v.sink == "jQuery$"),
+        "selector-prefixed $('.x'+t) must NOT fire; got {:?}", r.iter().map(| v | v.sink
+        .clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn jquery_constructor_html_prefix_still_sink() {
-    // A leading '<' means HTML-build mode even with a constant prefix.
     let js = r#"
 var t = location.hash.slice(1);
 $('<div>' + t);
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter().any(|v| v.sink == "jQuery$"),
-        "$('<div>'+t) opens an HTML tag and must fire; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "jQuery$"),
+        "$('<div>'+t) opens an HTML tag and must fire; got {:?}", r.iter().map(| v | v
+        .sink.clone()).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn jquery_constructor_untainted_selector_no_finding() {
     let js = r#"$('#content').hide(); $('.menu').show();"#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.is_empty(),
-        "constant jQuery selectors must not produce findings; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        r.is_empty(), "constant jQuery selectors must not produce findings; got {:?}", r
+        .iter().map(| v | v.sink.clone()).collect::< Vec < _ >> ()
     );
 }
-
-// ===== Issue #1022: dynamic import() code-execution sink =====
-
 #[test]
 fn dynamic_import_hash_is_sink() {
     let js = r#"
@@ -3385,18 +2729,13 @@ if (t) { import(t); }
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter()
-            .any(|v| v.sink == "import" && v.source.contains("location.hash")),
-        "dynamic import(tainted hash) must be a sink; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "import" && v.source.contains("location.hash")),
+        "dynamic import(tainted hash) must be a sink; got {:?}", r.iter().map(| v | (v
+        .source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn dynamic_import_searchparams_is_sink() {
-    // xssmaze /codeexec/level1/.
     let js = r#"
 var name = new URLSearchParams(location.search).get('query') || '';
 if (name) {
@@ -3405,81 +2744,61 @@ if (name) {
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter().any(|v| v.sink == "import"),
-        "dynamic import() of URLSearchParams value must be a sink; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "import"),
+        "dynamic import() of URLSearchParams value must be a sink; got {:?}", r.iter()
+        .map(| v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn dynamic_import_constant_specifier_no_finding() {
     let js = r#"import('./plugins/chart.js').then(function (m) { m.init(); });"#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        !r.iter().any(|v| v.sink == "import"),
-        "import() of a constant module path must NOT fire; got {:?}",
-        r.iter().map(|v| v.sink.clone()).collect::<Vec<_>>()
+        ! r.iter().any(| v | v.sink == "import"),
+        "import() of a constant module path must NOT fire; got {:?}", r.iter().map(| v |
+        v.sink.clone()).collect::< Vec < _ >> ()
     );
 }
-
-// ===== Issue #1024: fetch()/XMLHttpRequest response source =====
-
 #[test]
 fn fetch_text_response_to_innerhtml() {
-    // xssmaze /apidom/level1/.
     let js = r#"
 fetch('/data.txt').then(function (r) { return r.text(); })
   .then(function (t) { document.getElementById('o').innerHTML = t; });
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter()
-            .any(|v| v.sink == "innerHTML" && v.source.contains("Response")),
-        "fetch().then(r=>r.text()).then(t=>innerHTML=t) must fire; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "innerHTML" && v.source.contains("Response")),
+        "fetch().then(r=>r.text()).then(t=>innerHTML=t) must fire; got {:?}", r.iter()
+        .map(| v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn fetch_json_field_to_innerhtml() {
-    // xssmaze /apidom/level2/.
     let js = r#"
 fetch('/api').then(function (r) { return r.json(); })
   .then(function (d) { document.getElementById('card').innerHTML = d.html; });
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter().any(|v| v.sink == "innerHTML"),
-        "fetch().then(r=>r.json()).then(d=>innerHTML=d.html) must fire; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "innerHTML"),
+        "fetch().then(r=>r.json()).then(d=>innerHTML=d.html) must fire; got {:?}", r
+        .iter().map(| v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn fetch_arrow_chain_to_document_write() {
-    // xssmaze /apidom/level5/ with arrow callbacks.
     let js = r#"
 fetch('/api').then(r => r.text()).then(t => document.write(t));
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter().any(|v| v.sink == "document.write"),
-        "fetch arrow chain into document.write must fire; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "document.write"),
+        "fetch arrow chain into document.write must fire; got {:?}", r.iter().map(| v |
+        (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn fetch_json_to_insert_adjacent_html() {
-    // xssmaze /apidom/level4/.
     let js = r#"
 fetch('/api').then(function (r) { return r.json(); })
   .then(function (d) {
@@ -3488,17 +2807,13 @@ fetch('/api').then(function (r) { return r.json(); })
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter().any(|v| v.sink == "insertAdjacentHTML"),
-        "fetch json -> insertAdjacentHTML must fire; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "insertAdjacentHTML"),
+        "fetch json -> insertAdjacentHTML must fire; got {:?}", r.iter().map(| v | (v
+        .source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn fetch_text_to_contextual_fragment() {
-    // xssmaze /apidom/level6/.
     let js = r#"
 fetch('/api').then(function (r) { return r.text(); })
   .then(function (t) {
@@ -3508,17 +2823,13 @@ fetch('/api').then(function (r) { return r.text(); })
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter().any(|v| v.sink == "createContextualFragment"),
-        "fetch text -> createContextualFragment must fire; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "createContextualFragment"),
+        "fetch text -> createContextualFragment must fire; got {:?}", r.iter().map(| v |
+        (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn xhr_response_text_to_innerhtml() {
-    // xssmaze /apidom/level3/.
     let js = r#"
 var xhr = new XMLHttpRequest();
 xhr.open('GET', '/data.txt');
@@ -3527,15 +2838,11 @@ xhr.send();
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter()
-            .any(|v| v.sink == "innerHTML" && v.source.contains("XMLHttpRequest")),
-        "xhr.responseText -> innerHTML must fire; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "innerHTML" && v.source.contains("XMLHttpRequest")),
+        "xhr.responseText -> innerHTML must fire; got {:?}", r.iter().map(| v | (v.source
+        .clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn xhr_response_to_document_write() {
     let js = r#"
@@ -3544,53 +2851,38 @@ xhr.onload = function () { document.write(xhr.response); };
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter()
-            .any(|v| v.sink == "document.write" && v.source.contains("XMLHttpRequest")),
-        "xhr.response -> document.write must fire; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "document.write" && v.source
+        .contains("XMLHttpRequest")),
+        "xhr.response -> document.write must fire; got {:?}", r.iter().map(| v | (v
+        .source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn fetch_text_to_safe_textcontent_no_finding() {
-    // textContent is not an HTML sink, so even tainted response text is safe.
     let js = r#"
 fetch('/data.txt').then(function (r) { return r.text(); })
   .then(function (t) { document.getElementById('o').textContent = t; });
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.is_empty(),
-        "fetch response into textContent must NOT fire; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.is_empty(), "fetch response into textContent must NOT fire; got {:?}", r.iter()
+        .map(| v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn non_fetch_promise_chain_no_false_positive() {
-    // A non-fetch promise resolving an arbitrary value must not be treated
-    // as a tainted response source.
     let js = r#"
 somePromise.then(function (r) { return r.text(); })
   .then(function (t) { document.getElementById('o').innerHTML = t; });
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.is_empty(),
-        "non-fetch promise chain must NOT fire; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.is_empty(), "non-fetch promise chain must NOT fire; got {:?}", r.iter().map(| v
+        | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn fetch_await_form_response_to_innerhtml() {
-    // async/await fetch: `const r = await fetch(); const t = await r.text();`
     let js = r#"
 async function load() {
   const r = await fetch('/api');
@@ -3600,15 +2892,11 @@ async function load() {
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter()
-            .any(|v| v.sink == "innerHTML" && v.source.contains("Response")),
-        "awaited fetch response -> innerHTML must fire; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "innerHTML" && v.source.contains("Response")),
+        "awaited fetch response -> innerHTML must fire; got {:?}", r.iter().map(| v | (v
+        .source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn fetch_await_json_form_response_to_innerhtml() {
     let js = r#"
@@ -3620,57 +2908,40 @@ async function load() {
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter().any(|v| v.sink == "innerHTML"),
-        "awaited fetch json -> innerHTML must fire; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "innerHTML"),
+        "awaited fetch json -> innerHTML must fire; got {:?}", r.iter().map(| v | (v
+        .source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn jquery_constructor_walks_nested_sink_in_argument() {
-    // A nested sink inside the (tainted) `$()` argument must also be visited.
-    // `$(eval(location.hash))` is both a jQuery$ finding and an eval finding.
     let js = r#"$(eval(location.hash));"#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     let sinks: Vec<String> = r.iter().map(|v| v.sink.clone()).collect();
     assert!(
-        sinks.iter().any(|s| s == "eval"),
-        "nested eval sink inside $() argument must be visited; got {:?}",
-        sinks
+        sinks.iter().any(| s | s == "eval"),
+        "nested eval sink inside $() argument must be visited; got {:?}", sinks
     );
     assert!(
-        sinks.iter().any(|s| s == "jQuery$"),
-        "jQuery$ constructor on the tainted argument must also fire; got {:?}",
-        sinks
+        sinks.iter().any(| s | s == "jQuery$"),
+        "jQuery$ constructor on the tainted argument must also fire; got {:?}", sinks
     );
 }
-
 #[test]
 fn fetch_named_then_callback_reaches_sink() {
-    // Named .then() callback: the fetch-chain driver consumes the call, so
-    // the sink inside `render` must be reported via the callback's summary.
     let js = r#"
 function render(t) { document.getElementById('o').innerHTML = t; }
 fetch('/api').then(function (r) { return r.text(); }).then(render);
 "#;
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
-        r.iter()
-            .any(|v| v.sink == "innerHTML" && v.source.contains("Response")),
-        "named .then(render) sink must surface; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        r.iter().any(| v | v.sink == "innerHTML" && v.source.contains("Response")),
+        "named .then(render) sink must surface; got {:?}", r.iter().map(| v | (v.source
+        .clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }
-
 #[test]
 fn awaited_fetch_var_does_not_leak_out_of_function_summary() {
-    // A summarized function with `const r = await fetch(...)` must not leave
-    // its response-var binding in the outer analysis, or an unrelated outer
-    // `rsp.text()` would be wrongly treated as a tainted source.
     let js = r#"
 async function loader() { var rsp = await fetch('/api'); return rsp; }
 document.getElementById('o').innerHTML = rsp.text();
@@ -3678,9 +2949,7 @@ document.getElementById('o').innerHTML = rsp.text();
     let r = AstDomAnalyzer::new().analyze(js).unwrap();
     assert!(
         r.is_empty(),
-        "response-var binding must not leak out of the function summary; got {:?}",
-        r.iter()
-            .map(|v| (v.source.clone(), v.sink.clone()))
-            .collect::<Vec<_>>()
+        "response-var binding must not leak out of the function summary; got {:?}", r
+        .iter().map(| v | (v.source.clone(), v.sink.clone())).collect::< Vec < _ >> ()
     );
 }

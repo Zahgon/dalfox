@@ -1,16 +1,10 @@
 use super::*;
 use serde_json;
-
 #[test]
 fn informational_finding_type_labels_and_serde() {
     assert_eq!(FindingType::Informational.short(), "I");
     assert_eq!(FindingType::Informational.description(), "Informational");
-    assert!(
-        FindingType::Informational
-            .long_description()
-            .contains("Informational")
-    );
-    // Serializes to the compact "I" tag and round-trips.
+    assert!(FindingType::Informational.long_description().contains("Informational"));
     let r = Result::builder(FindingType::Informational)
         .inject_type("OutdatedComponent")
         .cwe("CWE-1104")
@@ -20,7 +14,6 @@ fn informational_finding_type_labels_and_serde() {
     let back: Result = serde_json::from_str(&json).unwrap();
     assert_eq!(back.result_type, FindingType::Informational);
 }
-
 #[test]
 fn test_result_creation() {
     let result = Result::builder(FindingType::Verified)
@@ -35,7 +28,6 @@ fn test_result_creation() {
         .message_id(606)
         .message_str("XSS detected")
         .build();
-
     assert_eq!(result.result_type, FindingType::Verified);
     assert_eq!(result.inject_type, "inHTML");
     assert_eq!(result.method, "GET");
@@ -50,7 +42,6 @@ fn test_result_creation() {
     assert!(result.request.is_none());
     assert!(result.response.is_none());
 }
-
 #[test]
 fn test_result_creation_with_request_response() {
     let mut result = Result::builder(FindingType::Verified)
@@ -65,10 +56,8 @@ fn test_result_creation_with_request_response() {
         .message_id(200)
         .message_str("Potential XSS")
         .build();
-
     result.request = Some("POST / HTTP/1.1\nHost: example.com\n\nkey=value".to_string());
     result.response = Some("HTTP/1.1 200 OK\n\n<html>alert(1)</html>".to_string());
-
     assert_eq!(result.result_type, FindingType::Verified);
     assert_eq!(result.severity, "Medium");
     assert!(result.request.is_some());
@@ -76,7 +65,6 @@ fn test_result_creation_with_request_response() {
     assert!(result.request.as_ref().unwrap().contains("POST"));
     assert!(result.response.as_ref().unwrap().contains("200 OK"));
 }
-
 #[test]
 fn test_result_serialization() {
     let result = Result::builder(FindingType::Verified)
@@ -91,7 +79,6 @@ fn test_result_serialization() {
         .message_id(606)
         .message_str("message")
         .build();
-
     let json = serde_json::to_string(&result).unwrap();
     assert!(json.contains("\"type\":\"V\""));
     assert!(json.contains("\"inject_type\":\"inHTML\""));
@@ -104,10 +91,9 @@ fn test_result_serialization() {
     assert!(json.contains("\"severity\":\"High\""));
     assert!(json.contains("\"message_id\":606"));
     assert!(json.contains("\"message_str\":\"message\""));
-    assert!(!json.contains("\"request\":null"));
-    assert!(!json.contains("\"response\":null"));
+    assert!(! json.contains("\"request\":null"));
+    assert!(! json.contains("\"response\":null"));
 }
-
 #[test]
 fn test_result_deserialization() {
     let json = r#"{
@@ -125,14 +111,12 @@ fn test_result_deserialization() {
         "request": null,
         "response": null
     }"#;
-
     let result: Result = serde_json::from_str(json).unwrap();
     assert_eq!(result.result_type, FindingType::Verified);
     assert_eq!(result.param, "q");
     assert_eq!(result.severity, "High");
     assert_eq!(result.message_id, 200);
 }
-
 #[test]
 fn test_result_deserialization_reflected() {
     let json = r#"{
@@ -148,11 +132,9 @@ fn test_result_deserialization_reflected() {
         "message_id": 100,
         "message_str": "Reflection found"
     }"#;
-
     let result: Result = serde_json::from_str(json).unwrap();
     assert_eq!(result.result_type, FindingType::Reflected);
 }
-
 #[test]
 fn test_result_deserialization_ast_detected() {
     let json = r#"{
@@ -168,11 +150,9 @@ fn test_result_deserialization_ast_detected() {
         "message_id": 0,
         "message_str": "AST DOM XSS"
     }"#;
-
     let result: Result = serde_json::from_str(json).unwrap();
     assert_eq!(result.result_type, FindingType::AstDetected);
 }
-
 #[test]
 fn test_result_different_types() {
     let reflected = Result::builder(FindingType::Reflected)
@@ -187,7 +167,6 @@ fn test_result_different_types() {
         .message_id(200)
         .message_str("Parameter reflected")
         .build();
-
     let vulnerable = Result::builder(FindingType::Verified)
         .inject_type("inJS")
         .method("POST")
@@ -200,17 +179,14 @@ fn test_result_different_types() {
         .message_id(200)
         .message_str("XSS confirmed")
         .build();
-
     assert_eq!(reflected.result_type, FindingType::Reflected);
     assert_eq!(reflected.severity, "Info");
     assert_eq!(vulnerable.result_type, FindingType::Verified);
     assert_eq!(vulnerable.severity, "High");
     assert_ne!(reflected.result_type, vulnerable.result_type);
 }
-
 #[test]
 fn test_result_edge_cases() {
-    // Empty strings (except result_type which is now an enum)
     let result = Result::builder(FindingType::Reflected)
         .inject_type("")
         .method("")
@@ -223,11 +199,8 @@ fn test_result_edge_cases() {
         .message_id(0)
         .message_str("")
         .build();
-
     assert_eq!(result.result_type, FindingType::Reflected);
     assert_eq!(result.message_id, 0);
-
-    // Special characters
     let result = Result::builder(FindingType::Verified)
         .inject_type("inHTML")
         .method("GET")
@@ -240,13 +213,10 @@ fn test_result_edge_cases() {
         .message_id(200)
         .message_str("Test")
         .build();
-
     assert_eq!(result.payload, "<>\"'&");
     let json = serde_json::to_string(&result).unwrap();
-    // Ensure special chars are properly handled in JSON
     assert!(json.contains("\"payload\":\"<>\\\""));
 }
-
 #[test]
 fn test_results_to_markdown() {
     let result1 = Result::builder(FindingType::Verified)
@@ -261,7 +231,6 @@ fn test_results_to_markdown() {
         .message_id(606)
         .message_str("XSS detected")
         .build();
-
     let result2 = Result::builder(FindingType::Reflected)
         .inject_type("inJS")
         .method("POST")
@@ -274,25 +243,16 @@ fn test_results_to_markdown() {
         .message_id(200)
         .message_str("Reflection found")
         .build();
-
     let results = vec![result1, result2];
     let markdown = Result::results_to_markdown(&results, false, false);
-
-    // Check header
     assert!(markdown.contains("# Dalfox Scan Results"));
-
-    // Check summary
     assert!(markdown.contains("## Summary"));
     assert!(markdown.contains("**Total Findings**: 2"));
     assert!(markdown.contains("**Vulnerabilities (V)**: 1"));
     assert!(markdown.contains("**Reflections (R)**: 1"));
-
-    // Check findings section
     assert!(markdown.contains("## Findings"));
     assert!(markdown.contains("### 1. Vulnerability - q (inHTML)"));
     assert!(markdown.contains("### 2. Reflection - data (inJS)"));
-
-    // Check table content
     assert!(markdown.contains("| **Type** | V |"));
     assert!(markdown.contains("| **Type** | R |"));
     assert!(markdown.contains("| **Parameter** | `q` |"));
@@ -302,7 +262,6 @@ fn test_results_to_markdown() {
     assert!(markdown.contains("| **CWE** | CWE-79 |"));
     assert!(markdown.contains("| **Payload** | `<script>alert(1)</script>` |"));
 }
-
 #[test]
 fn test_results_to_markdown_with_request_response() {
     let mut result = Result::builder(FindingType::Verified)
@@ -317,33 +276,27 @@ fn test_results_to_markdown_with_request_response() {
         .message_id(606)
         .message_str("XSS")
         .build();
-
     result.request = Some("GET /?test=%3Cx%3E HTTP/1.1\nHost: example.com".to_string());
-    result.response =
-        Some("HTTP/1.1 200 OK\nContent-Type: text/html\n\n<html><x></html>".to_string());
-
+    result.response = Some(
+        "HTTP/1.1 200 OK\nContent-Type: text/html\n\n<html><x></html>".to_string(),
+    );
     let results = vec![result];
     let markdown = Result::results_to_markdown(&results, true, true);
-
-    // Check request and response sections
     assert!(markdown.contains("**Request:**"));
     assert!(markdown.contains("```http"));
     assert!(markdown.contains("GET /?test=%3Cx%3E HTTP/1.1"));
     assert!(markdown.contains("**Response:**"));
     assert!(markdown.contains("<html><x></html>"));
 }
-
 #[test]
 fn test_results_to_markdown_empty() {
     let results: Vec<Result> = vec![];
     let markdown = Result::results_to_markdown(&results, false, false);
-
     assert!(markdown.contains("# Dalfox Scan Results"));
     assert!(markdown.contains("**Total Findings**: 0"));
     assert!(markdown.contains("**Vulnerabilities (V)**: 0"));
     assert!(markdown.contains("**Reflections (R)**: 0"));
 }
-
 #[test]
 fn test_results_to_sarif_basic() {
     let result = Result::builder(FindingType::Verified)
@@ -358,11 +311,8 @@ fn test_results_to_sarif_basic() {
         .message_id(606)
         .message_str("XSS detected")
         .build();
-
     let results = vec![result];
     let sarif = Result::results_to_sarif(&results, false, false);
-
-    // Verify SARIF structure
     assert!(sarif.contains("\"version\": \"2.1.0\""));
     assert!(sarif.contains("\"$schema\""));
     assert!(sarif.contains("sarif-schema-2.1.0.json"));
@@ -371,26 +321,19 @@ fn test_results_to_sarif_basic() {
     assert!(sarif.contains("\"driver\""));
     assert!(sarif.contains("\"name\": \"Dalfox\""));
     assert!(sarif.contains("\"results\""));
-
-    // Verify result content
     assert!(sarif.contains("\"ruleId\": \"dalfox/cwe-79\""));
     assert!(sarif.contains("\"level\": \"error\""));
     assert!(sarif.contains("XSS detected"));
     assert!(sarif.contains("https://example.com?q=test"));
     assert!(sarif.contains("<script>alert(1)</script>"));
-
-    // Verify properties
     assert!(sarif.contains("\"type\": \"V\""));
     assert!(sarif.contains("\"inject_type\": \"inHTML\""));
     assert!(sarif.contains("\"method\": \"GET\""));
     assert!(sarif.contains("\"param\": \"q\""));
     assert!(sarif.contains("\"severity\": \"High\""));
-    // Stable fingerprint key present and a 16-char hex value, not the
-    // catalog message_id.
     assert!(sarif.contains("\"vulnIdentity/v1\""));
-    assert!(!sarif.contains("\"messageId\": \"606\""));
+    assert!(! sarif.contains("\"messageId\": \"606\""));
 }
-
 /// SARIF consumers (e.g. GitHub code scanning) dedupe re-runs by matching
 /// `partialFingerprints`. Two findings produced by different payload
 /// variants for the same vulnerability identity (target + param +
@@ -422,9 +365,8 @@ fn test_results_to_sarif_fingerprint_stable_across_payload_variants() {
         let end = rest.find('"').expect("closing quote");
         rest[..end].to_string()
     };
-    assert_eq!(extract_fp(&sarif_a), extract_fp(&sarif_b));
+    assert_eq!(extract_fp(& sarif_a), extract_fp(& sarif_b));
 }
-
 /// Distinct vulnerabilities must have distinct fingerprints — otherwise
 /// SARIF consumers would collapse independent findings.
 #[test]
@@ -452,9 +394,8 @@ fn test_results_to_sarif_fingerprint_distinct_for_different_targets() {
         let end = rest.find('"').expect("closing quote");
         rest[..end].to_string()
     };
-    assert_ne!(extract_fp(&a), extract_fp(&b));
+    assert_ne!(extract_fp(& a), extract_fp(& b));
 }
-
 #[test]
 fn test_results_to_sarif_with_request_response() {
     let mut result = Result::builder(FindingType::Verified)
@@ -469,21 +410,17 @@ fn test_results_to_sarif_with_request_response() {
         .message_id(606)
         .message_str("XSS")
         .build();
-
     result.request = Some("GET /?test=%3Cx%3E HTTP/1.1\nHost: example.com".to_string());
-    result.response =
-        Some("HTTP/1.1 200 OK\nContent-Type: text/html\n\n<html><x></html>".to_string());
-
+    result.response = Some(
+        "HTTP/1.1 200 OK\nContent-Type: text/html\n\n<html><x></html>".to_string(),
+    );
     let results = vec![result];
     let sarif = Result::results_to_sarif(&results, true, true);
-
-    // Verify request and response are included in properties
     assert!(sarif.contains("\"request\""));
     assert!(sarif.contains("GET /?test=%3Cx%3E HTTP/1.1"));
     assert!(sarif.contains("\"response\""));
     assert!(sarif.contains("<html><x></html>"));
 }
-
 #[test]
 fn test_results_to_sarif_severity_levels() {
     let high = Result::builder(FindingType::Verified)
@@ -498,7 +435,6 @@ fn test_results_to_sarif_severity_levels() {
         .message_id(1)
         .message_str("High severity")
         .build();
-
     let medium = Result::builder(FindingType::Verified)
         .inject_type("inHTML")
         .method("GET")
@@ -511,7 +447,6 @@ fn test_results_to_sarif_severity_levels() {
         .message_id(2)
         .message_str("Medium severity")
         .build();
-
     let low = Result::builder(FindingType::Reflected)
         .inject_type("inHTML")
         .method("GET")
@@ -524,28 +459,20 @@ fn test_results_to_sarif_severity_levels() {
         .message_id(3)
         .message_str("Low severity")
         .build();
-
-    // Test each severity level mapping
     let sarif_high = Result::results_to_sarif(&[high], false, false);
     assert!(sarif_high.contains("\"level\": \"error\""));
-
     let sarif_medium = Result::results_to_sarif(&[medium], false, false);
     assert!(sarif_medium.contains("\"level\": \"warning\""));
-
     let sarif_low = Result::results_to_sarif(&[low], false, false);
     assert!(sarif_low.contains("\"level\": \"note\""));
 }
-
 #[test]
 fn test_results_to_sarif_empty() {
     let results: Vec<Result> = vec![];
     let sarif = Result::results_to_sarif(&results, false, false);
-
-    // Should still be valid SARIF with empty results array
     assert!(sarif.contains("\"version\": \"2.1.0\""));
     assert!(sarif.contains("\"results\": []"));
 }
-
 #[test]
 fn test_results_to_toml() {
     let result = Result::builder(FindingType::Verified)
@@ -560,10 +487,8 @@ fn test_results_to_toml() {
         .message_id(606)
         .message_str("XSS detected")
         .build();
-
     let results = vec![result];
     let toml_output = Result::results_to_toml(&results, false, false);
-
     assert!(toml_output.contains("type = \"V\""));
     assert!(toml_output.contains("inject_type = \"inHTML\""));
     assert!(toml_output.contains("method = \"GET\""));
@@ -572,7 +497,6 @@ fn test_results_to_toml() {
     assert!(toml_output.contains("severity = \"High\""));
     assert!(toml_output.contains("message_id = 606"));
 }
-
 #[test]
 fn test_results_to_sarif_valid_json() {
     let result = Result::builder(FindingType::Verified)
@@ -587,26 +511,19 @@ fn test_results_to_sarif_valid_json() {
         .message_id(606)
         .message_str("message")
         .build();
-
     let results = vec![result];
     let sarif = Result::results_to_sarif(&results, false, false);
-
-    // Should be valid JSON
     let parsed: serde_json::Result<serde_json::Value> = serde_json::from_str(&sarif);
     assert!(parsed.is_ok(), "SARIF output should be valid JSON");
-
     if let Ok(json) = parsed {
-        // Verify required SARIF fields
         assert_eq!(json["version"], "2.1.0");
         assert!(json["runs"].is_array());
         assert_eq!(json["runs"].as_array().unwrap().len(), 1);
-
         let run = &json["runs"][0];
         assert!(run["tool"].is_object());
         assert!(run["results"].is_array());
     }
 }
-
 #[test]
 fn test_to_json_value_respects_include_flags() {
     let mut result = Result::builder(FindingType::Verified)
@@ -623,7 +540,6 @@ fn test_to_json_value_respects_include_flags() {
         .build();
     result.request = Some("GET / HTTP/1.1".to_string());
     result.response = Some("HTTP/1.1 200 OK".to_string());
-
     let with_all = result.to_json_value(true, true);
     assert_eq!(with_all["request"], "GET / HTTP/1.1");
     assert_eq!(with_all["response"], "HTTP/1.1 200 OK");
@@ -631,14 +547,11 @@ fn test_to_json_value_respects_include_flags() {
         with_all["type_description"],
         "Verified XSS - payload confirmed executed in parsed DOM"
     );
-
     let without_optional = result.to_json_value(false, false);
     assert!(without_optional.get("request").is_none());
     assert!(without_optional.get("response").is_none());
-    // type_description always present
     assert!(without_optional.get("type_description").is_some());
 }
-
 #[test]
 fn test_results_to_json_compact_and_jsonl() {
     let mut result = Result::builder(FindingType::Reflected)
@@ -654,52 +567,17 @@ fn test_results_to_json_compact_and_jsonl() {
         .message_str("reflection")
         .build();
     result.request = Some("POST /api HTTP/1.1".to_string());
-
     let results = vec![result];
     let compact = Result::results_to_json(&results, true, false, false);
     assert!(compact.starts_with("["));
     assert!(compact.contains("\"request\":\"POST /api HTTP/1.1\""));
-
     let jsonl = Result::results_to_jsonl(&results, true, false);
     assert!(jsonl.contains("\"type\":\"R\""));
     assert!(jsonl.ends_with('\n'));
 }
-
-// ─────────────────────────────────────────────────────────────────────────
-// Tests for scan metadata envelope in non-JSON formats (issue #1093)
-// ─────────────────────────────────────────────────────────────────────────
-
 fn mk_meta() -> ScanMetadata {
-    ScanMetadata {
-        dalfox_version: "1.2.3-test".to_string(),
-        targets: vec![
-            "https://example.com".to_string(),
-            "https://ex2.com".to_string(),
-        ],
-        scan_duration_ms: 1234,
-        total_requests: 42,
-        findings_count: 1,
-        target_summary: vec![
-            serde_json::json!({
-                "target": "https://example.com",
-                "status": "findings",
-                "findings_count": 1,
-                "waf": {
-                    "detected": [
-                        {"type": "Cloudflare", "confidence": 95, "evidence": "cf-ray header"}
-                    ]
-                }
-            }),
-            serde_json::json!({
-                "target": "https://ex2.com",
-                "status": "skipped",
-                "findings_count": 0,
-                "error_code": "CONNECTION_FAILED"
-            }),
-        ],
-    }
+    panic!("STUB: not implemented");
 }
-
 #[test]
 fn test_results_to_markdown_with_meta() {
     let result = Result::builder(FindingType::Verified)
@@ -715,8 +593,12 @@ fn test_results_to_markdown_with_meta() {
         .message_str("XSS")
         .build();
     let results = vec![result];
-    let md = Result::results_to_markdown_with_meta(&results, false, false, Some(&mk_meta()));
-
+    let md = Result::results_to_markdown_with_meta(
+        &results,
+        false,
+        false,
+        Some(&mk_meta()),
+    );
     assert!(md.contains("## Scan Metadata"));
     assert!(md.contains("| **Dalfox Version** | 1.2.3-test |"));
     assert!(md.contains("| **Scan Duration** | 1234 ms |"));
@@ -724,11 +606,9 @@ fn test_results_to_markdown_with_meta() {
     assert!(md.contains("### Target Summary"));
     assert!(md.contains("| https://example.com | findings | 1 | Cloudflare |"));
     assert!(md.contains("| https://ex2.com | skipped (CONNECTION_FAILED) | 0 | none |"));
-    // still has the findings summary
     assert!(md.contains("## Summary"));
     assert!(md.contains("**Total Findings**: 1"));
 }
-
 #[test]
 fn test_results_to_toml_with_meta() {
     let result = Result::builder(FindingType::Verified)
@@ -744,19 +624,20 @@ fn test_results_to_toml_with_meta() {
         .message_str("x")
         .build();
     let results = vec![result];
-    let toml = Result::results_to_toml_with_meta(&results, false, false, Some(&mk_meta()));
-
-    // meta table present, mirroring json envelope
+    let toml = Result::results_to_toml_with_meta(
+        &results,
+        false,
+        false,
+        Some(&mk_meta()),
+    );
     assert!(toml.contains("[meta]"));
     assert!(toml.contains("dalfox_version = \"1.2.3-test\""));
     assert!(toml.contains("scan_duration_ms = 1234"));
     assert!(toml.contains("total_requests = 42"));
     assert!(toml.contains("[[results]]"));
-    // target_summary carried
     assert!(toml.contains("target_summary"));
     assert!(toml.contains("Cloudflare"));
 }
-
 #[test]
 fn test_results_to_sarif_with_meta() {
     let result = Result::builder(FindingType::Verified)
@@ -772,19 +653,19 @@ fn test_results_to_sarif_with_meta() {
         .message_str("x")
         .build();
     let results = vec![result];
-    let sarif = Result::results_to_sarif_with_meta(&results, false, false, Some(&mk_meta()));
-
+    let sarif = Result::results_to_sarif_with_meta(
+        &results,
+        false,
+        false,
+        Some(&mk_meta()),
+    );
     let v: serde_json::Value = serde_json::from_str(&sarif).expect("valid");
-
-    // run.properties has the envelope
     let run_props = &v["runs"][0]["properties"];
     assert_eq!(run_props["dalfox_version"], "1.2.3-test");
     assert_eq!(run_props["total_requests"], 42);
     assert!(run_props["target_summary"].is_array());
-
-    // driver.properties also has it (for GitHub code scanning etc)
     let driver_props = &v["runs"][0]["tool"]["driver"]["properties"];
     assert_eq!(driver_props["scan_duration_ms"], 1234);
     assert_eq!(driver_props["findings_count"], 1);
-    assert!(driver_props.get("waf").is_none()); // waf is inside target_summary entries
+    assert!(driver_props.get("waf").is_none());
 }

@@ -22,61 +22,27 @@ Usage examples:
   let rb = http::build_request_with_cookie(&client, &target, Method::GET, url, None, cookie);
 
 */
-
 use reqwest::{Client, Method, RequestBuilder};
 use url::Url;
-
 use crate::target_parser::Target;
-
 /// Compose a single Cookie header string from pairs.
 /// Returns None if no cookies are provided.
 pub fn compose_cookie_header(cookies: &[(String, String)]) -> Option<String> {
-    compose_cookie_header_excluding(cookies, None)
+    panic!("STUB: not implemented");
 }
-
 /// Compose a Cookie header excluding a specific cookie name (case-sensitive match on name).
 /// Returns None if the resulting set is empty.
 pub fn compose_cookie_header_excluding(
     cookies: &[(String, String)],
     exclude_name: Option<&str>,
 ) -> Option<String> {
-    if cookies.is_empty() {
-        return None;
-    }
-
-    // Estimate capacity to avoid reallocations
-    let estimated_len = cookies
-        .iter()
-        .map(|(k, v)| k.len() + v.len() + 2)
-        .sum::<usize>();
-    let mut s = String::with_capacity(estimated_len);
-
-    let mut first = true;
-    for (k, v) in cookies {
-        if let Some(name) = exclude_name
-            && k == name
-        {
-            continue;
-        }
-
-        if !first {
-            s.push_str("; ");
-        }
-        s.push_str(k);
-        s.push('=');
-        s.push_str(v);
-        first = false;
-    }
-
-    if s.is_empty() { None } else { Some(s) }
+    panic!("STUB: not implemented");
 }
-
 /// Case-insensitive check if a header exists in a (name, value) vector.
 #[inline]
 pub fn has_header(headers: &[(String, String)], name: &str) -> bool {
-    headers.iter().any(|(k, _)| k.eq_ignore_ascii_case(name))
+    panic!("STUB: not implemented");
 }
-
 /// Apply provided headers (verbatim), then apply User-Agent if present (overrides any existing).
 /// If `cookie_header` is Some, attach it. Otherwise, if no Cookie header exists in headers,
 /// auto-attach from target.cookies (when non-empty).
@@ -85,38 +51,8 @@ pub fn apply_headers_ua_cookies(
     target: &Target,
     cookie_header: Option<String>,
 ) -> RequestBuilder {
-    // Apply user provided headers first
-    for (k, v) in &target.headers {
-        rb = rb.header(k, v);
-    }
-
-    // Apply UA (override any existing UA header)
-    if let Some(ua) = &target.user_agent
-        && !ua.is_empty()
-    {
-        rb = rb.header("User-Agent", ua);
-    }
-
-    // Cookie precedence:
-    // 1) explicit cookie_header (override)
-    // 2) if no explicit, but target.headers already had Cookie => honor it (do nothing)
-    // 3) otherwise auto-attach the cookie header composed from target.cookies
-    if let Some(ch) = cookie_header
-        && !ch.is_empty()
-    {
-        rb = rb.header("Cookie", ch);
-        return rb;
-    }
-    if !has_header(&target.headers, "Cookie")
-        && let Some(ch) = compose_cookie_header(&target.cookies)
-        && !ch.is_empty()
-    {
-        rb = rb.header("Cookie", ch);
-    }
-
-    rb
+    panic!("STUB: not implemented");
 }
-
 /// Build a RequestBuilder from the given client, maintaining consistent header/UA/Cookie application.
 /// If `body` is Some, attach it as the request body.
 /// Auto-attaches cookies (unless a Cookie header is already present in target.headers).
@@ -127,11 +63,8 @@ pub fn build_request(
     url: Url,
     body: Option<String>,
 ) -> RequestBuilder {
-    let rb = client.request(method, url);
-    let rb = apply_headers_ua_cookies(rb, target, None);
-    if let Some(b) = body { rb.body(b) } else { rb }
+    panic!("STUB: not implemented");
 }
-
 /// Build a RequestBuilder with an explicit Cookie header override.
 /// If `cookie_header` is Some(string), it will be used regardless of target.headers/target.cookies.
 /// If None, behavior is identical to `build_request`.
@@ -143,63 +76,30 @@ pub fn build_request_with_cookie(
     body: Option<String>,
     cookie_header: Option<String>,
 ) -> RequestBuilder {
-    let rb = client.request(method, url);
-    let rb = apply_headers_ua_cookies(rb, target, cookie_header);
-    if let Some(b) = body { rb.body(b) } else { rb }
+    panic!("STUB: not implemented");
 }
-
 /// Apply arbitrary header overrides on top of an existing RequestBuilder (late binding).
 /// Provided `overrides` are appended after target headers and UA, so they take precedence.
 pub fn apply_header_overrides(
     mut rb: RequestBuilder,
     overrides: &[(String, String)],
 ) -> RequestBuilder {
-    for (k, v) in overrides {
-        rb = rb.header(k, v);
-    }
-    rb
+    panic!("STUB: not implemented");
 }
-
-// Header parsing: splitn(2, ':') with both sides trim
 pub fn parse_header_line(line: &str) -> Option<(String, String)> {
-    let mut parts = line.splitn(2, ':');
-    let name = parts.next()?.trim();
-    let value = parts.next()?.trim();
-    if name.is_empty() {
-        return None;
-    }
-    Some((name.to_string(), value.to_string()))
+    panic!("STUB: not implemented");
 }
-
 /// Parse a list of raw header lines into (name, value) pairs.
 /// Ignores lines without ":" or with empty header names.
 pub fn parse_headers(lines: &[String]) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    for l in lines {
-        if let Some((k, v)) = parse_header_line(l) {
-            out.push((k, v));
-        }
-    }
-    out
+    panic!("STUB: not implemented");
 }
-
 /// Extract primary type/subtype (lowercased) from a Content-Type header.
 /// Returns None for invalid formats.
 #[inline]
 pub fn content_type_primary(ct: &str) -> Option<String> {
-    if ct.trim().is_empty() {
-        return None;
-    }
-    let primary = ct.split(';').next()?.trim().to_ascii_lowercase();
-    let mut parts = primary.splitn(2, '/');
-    let typ = parts.next().unwrap_or("");
-    let sub = parts.next().unwrap_or("");
-    if typ.is_empty() || sub.is_empty() {
-        return None;
-    }
-    Some(primary)
+    panic!("STUB: not implemented");
 }
-
 /// Allow-list check for HTML-ish content types.
 /// Accepts:
 /// - text/html
@@ -208,22 +108,8 @@ pub fn content_type_primary(ct: &str) -> Option<String> {
 /// - application/rss+xml, application/atom+xml
 #[inline]
 pub fn is_htmlish_content_type(ct: &str) -> bool {
-    let Some(primary) = content_type_primary(ct) else {
-        return false;
-    };
-    if primary == "text/html" {
-        return true;
-    }
-    matches!(
-        primary.as_str(),
-        "application/xhtml+xml"
-            | "text/xml"
-            | "application/xml"
-            | "application/rss+xml"
-            | "application/atom+xml"
-    )
+    panic!("STUB: not implemented");
 }
-
 /// Allow-list check for content types that are still worth scanning for XSS,
 /// even when they are not directly HTML documents.
 ///
@@ -232,30 +118,8 @@ pub fn is_htmlish_content_type(ct: &str) -> bool {
 /// fragments, and SVG documents can still surface XSS gadgets or reflective
 /// payloads that Dalfox should analyze during preflight.
 pub fn is_xss_scannable_content_type(ct: &str) -> bool {
-    if is_htmlish_content_type(ct) {
-        return true;
-    }
-
-    let Some(primary) = content_type_primary(ct) else {
-        return false;
-    };
-
-    matches!(
-        primary.as_str(),
-        "application/json"
-            | "text/json"
-            | "application/javascript"
-            | "text/javascript"
-            | "application/ecmascript"
-            | "text/ecmascript"
-            | "application/x-javascript"
-            | "image/svg+xml"
-            // text/plain may render as HTML when X-Content-Type-Options is absent
-            // and the response contains HTML-like content (content-type sniffing).
-            | "text/plain"
-    )
+    panic!("STUB: not implemented");
 }
-
 /// Build a preflight request for content-type detection.
 /// - If `prefer_head` is true, uses HEAD; otherwise GET.
 /// - When using GET and `range_bytes` is Some(n), adds `Range: bytes=0-(n-1)`
@@ -266,27 +130,8 @@ pub fn build_preflight_request(
     prefer_head: bool,
     range_bytes: Option<usize>,
 ) -> RequestBuilder {
-    let method = if prefer_head {
-        Method::HEAD
-    } else {
-        Method::GET
-    };
-    let mut rb = client.request(method.clone(), target.url.clone());
-    // Reuse the same consistent header/UA/Cookie application
-    rb = apply_headers_ua_cookies(rb, target, None);
-
-    if method == Method::GET
-        && let Some(n) = range_bytes
-        && n > 0
-    {
-        // bytes are inclusive
-        let end = n.saturating_sub(1);
-        rb = rb.header("Range", format!("bytes=0-{}", end));
-    }
-
-    rb
+    panic!("STUB: not implemented");
 }
-
 /// Send a request with automatic retry on rate-limiting (HTTP 429) responses.
 ///
 /// Respects the `Retry-After` header if present (capped at `max_retry_delay_ms`).
@@ -297,52 +142,7 @@ pub async fn send_with_retry(
     max_retries: u32,
     max_retry_delay_ms: u64,
 ) -> Result<reqwest::Response, reqwest::Error> {
-    // reqwest::RequestBuilder is not Clone, so we must try_clone before sending.
-    // If cloning fails, just send once without retry capability.
-    let mut attempts = 0u32;
-    let mut current_rb = request_builder;
-
-    loop {
-        let next_rb = current_rb.try_clone();
-        let resp = current_rb.send().await?;
-
-        if resp.status().as_u16() != 429 || attempts >= max_retries {
-            return Ok(resp);
-        }
-
-        // Parse Retry-After header (seconds)
-        let wait_ms = resp
-            .headers()
-            .get("retry-after")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.parse::<u64>().ok())
-            .map_or_else(
-                || {
-                    // Exponential backoff: 1s, 2s, 4s
-                    (1000 * (1u64 << attempts.min(3))).min(max_retry_delay_ms)
-                },
-                |secs| (secs * 1000).min(max_retry_delay_ms),
-            );
-
-        let Some(rb) = next_rb else {
-            // Cannot retry (request body was streamed), return the 429
-            return Ok(resp);
-        };
-
-        if crate::DEBUG.load(std::sync::atomic::Ordering::Relaxed) {
-            eprintln!(
-                "[rate-limit] HTTP 429 received, retry {}/{} after {}ms",
-                attempts + 1,
-                max_retries,
-                wait_ms
-            );
-        }
-
-        tokio::time::sleep(std::time::Duration::from_millis(wait_ms)).await;
-        current_rb = rb;
-        attempts += 1;
-    }
+    panic!("STUB: not implemented");
 }
-
 #[cfg(test)]
 mod tests;

@@ -18,64 +18,35 @@
 //! (`--sxss`), sends the injection request then checks a secondary URL for
 //! the stored payload. Applies `pre_encoding` as `encoded_payload` for the
 //! request but checks DOM evidence against the raw `payload`.
-
 use crate::parameter_analysis::{Location, Param};
 use crate::target_parser::Target;
 use reqwest::Client;
 use std::sync::OnceLock;
 use tokio::time::{Duration, sleep};
-
 use super::selectors;
-
 fn cached_class_marker_selector() -> &'static scraper::Selector {
-    static SEL: OnceLock<scraper::Selector> = OnceLock::new();
-    SEL.get_or_init(|| {
-        let marker = crate::scanning::markers::class_marker();
-        scraper::Selector::parse(&format!(".{}", marker)).expect("valid class marker selector")
-    })
+    panic!("STUB: not implemented");
 }
-
 fn cached_id_marker_selector() -> &'static scraper::Selector {
-    static SEL: OnceLock<scraper::Selector> = OnceLock::new();
-    SEL.get_or_init(|| {
-        let marker = crate::scanning::markers::id_marker();
-        scraper::Selector::parse(&format!("#{}", marker)).expect("valid id marker selector")
-    })
+    panic!("STUB: not implemented");
 }
-
 fn cached_legacy_class_selector() -> &'static scraper::Selector {
-    static SEL: OnceLock<scraper::Selector> = OnceLock::new();
-    SEL.get_or_init(|| scraper::Selector::parse(".dalfox").expect("valid selector"))
+    panic!("STUB: not implemented");
 }
-
 fn cached_legacy_id_selector() -> &'static scraper::Selector {
-    static SEL: OnceLock<scraper::Selector> = OnceLock::new();
-    SEL.get_or_init(|| scraper::Selector::parse("#dalfox").expect("valid selector"))
+    panic!("STUB: not implemented");
 }
-
 fn payload_uses_legacy_class_marker(payload: &str) -> bool {
-    payload.contains("class=dalfox")
-        || payload.contains("class=\"dalfox\"")
-        || payload.contains("class='dalfox'")
+    panic!("STUB: not implemented");
 }
-
 fn payload_uses_legacy_id_marker(payload: &str) -> bool {
-    payload.contains("id=dalfox")
-        || payload.contains("id=\"dalfox\"")
-        || payload.contains("id='dalfox'")
+    panic!("STUB: not implemented");
 }
-
 /// Whether the payload carries at least one Dalfox marker that warrants a
 /// DOM-level selector lookup. When false, the caller can skip HTML parsing.
 fn payload_has_any_marker(payload: &str) -> bool {
-    let class_marker = crate::scanning::markers::class_marker();
-    let id_marker = crate::scanning::markers::id_marker();
-    payload.contains(class_marker)
-        || payload.contains(id_marker)
-        || payload_uses_legacy_class_marker(payload)
-        || payload_uses_legacy_id_marker(payload)
+    panic!("STUB: not implemented");
 }
-
 /// Returns `true` when at least one element's whitespace-separated class
 /// list contains `marker` under ASCII case-fold comparison. The standard
 /// CSS class selector path used elsewhere is case-sensitive (HTML5 class
@@ -83,120 +54,29 @@ fn payload_has_any_marker(payload: &str) -> bool {
 /// scan is the only way to surface marker evidence on servers that
 /// case-fold the entire reflected input.
 fn any_element_has_class_ascii_ci(document: &scraper::Html, marker: &str) -> bool {
-    let selector = super::selectors::universal();
-    document.select(selector).any(|node| {
-        node.value().attr("class").is_some_and(|cls| {
-            cls.split_ascii_whitespace()
-                .any(|c| c.eq_ignore_ascii_case(marker))
-        })
-    })
+    panic!("STUB: not implemented");
 }
-
 /// Like `any_element_has_class_ascii_ci`, but compares the element's `id`
 /// attribute as a whole token. HTML id values are not whitespace-separated
 /// lists, so the comparison is over the trimmed attribute value.
 fn any_element_has_id_ascii_ci(document: &scraper::Html, marker: &str) -> bool {
-    let selector = super::selectors::universal();
-    document.select(selector).any(|node| {
-        node.value()
-            .attr("id")
-            .is_some_and(|id| id.trim().eq_ignore_ascii_case(marker))
-    })
+    panic!("STUB: not implemented");
 }
-
 fn has_marker_evidence_in_doc(payload: &str, document: &scraper::Html) -> bool {
-    let class_marker = crate::scanning::markers::class_marker();
-    let id_marker = crate::scanning::markers::id_marker();
-
-    let has_class = payload.contains(class_marker);
-    let has_legacy_class = payload_uses_legacy_class_marker(payload);
-    let has_id = payload.contains(id_marker);
-    let has_legacy_id = payload_uses_legacy_id_marker(payload);
-
-    if !has_class && !has_legacy_class && !has_id && !has_legacy_id {
-        return false;
-    }
-
-    let class_ok = if has_class || has_legacy_class {
-        let mut found = false;
-        if has_class {
-            found = document
-                .select(cached_class_marker_selector())
-                .next()
-                .is_some();
-            if !found {
-                // Case-folded fallback for servers that uppercase/lowercase
-                // reflected input. Markers are 11-char `dlx<hex>` strings
-                // with no realistic ASCII case-fold collisions, so a
-                // case-insensitive class-list match is still a unique
-                // "came from our payload" signal.
-                found = any_element_has_class_ascii_ci(document, class_marker);
-            }
-        }
-        if !found && has_legacy_class {
-            found = document
-                .select(cached_legacy_class_selector())
-                .next()
-                .is_some();
-            if !found {
-                found = any_element_has_class_ascii_ci(document, "dalfox");
-            }
-        }
-        found
-    } else {
-        true
-    };
-
-    let id_ok = if has_id || has_legacy_id {
-        let mut found = false;
-        if has_id {
-            found = document
-                .select(cached_id_marker_selector())
-                .next()
-                .is_some();
-            if !found {
-                found = any_element_has_id_ascii_ci(document, id_marker);
-            }
-        }
-        if !found && has_legacy_id {
-            found = document
-                .select(cached_legacy_id_selector())
-                .next()
-                .is_some();
-            if !found {
-                found = any_element_has_id_ascii_ci(document, "dalfox");
-            }
-        }
-        found
-    } else {
-        true
-    };
-
-    class_ok && id_ok
+    panic!("STUB: not implemented");
 }
-
 pub(crate) fn has_marker_evidence(payload: &str, text: &str) -> bool {
-    if !payload_has_any_marker(payload) {
-        return false;
-    }
-    let document = scraper::Html::parse_document(text);
-    has_marker_evidence_in_doc(payload, &document)
+    panic!("STUB: not implemented");
 }
-
 /// Case-insensitive ASCII prefix check without allocating a lowercased copy.
 /// Only ASCII bytes are case-folded; non-ASCII bytes are compared as-is.
 /// Callers must ensure `prefix` is ASCII (e.g. protocol schemes like "javascript:").
 fn starts_with_ascii_ci(s: &str, prefix: &str) -> bool {
-    s.len() >= prefix.len() && s.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
+    panic!("STUB: not implemented");
 }
-
 fn payload_is_executable_url_protocol(payload: &str) -> bool {
-    let trimmed = payload.trim();
-    starts_with_ascii_ci(trimmed, "javascript:")
-        || starts_with_ascii_ci(trimmed, "data:text/html")
-        || starts_with_ascii_ci(trimmed, "vbscript:")
+    panic!("STUB: not implemented");
 }
-
 /// Decide whether an `(element, attribute)` pair is a real navigation /
 /// embedding sink for an executable URL scheme (`javascript:`, `data:`,
 /// `vbscript:`).
@@ -224,20 +104,8 @@ fn payload_is_executable_url_protocol(payload: &str) -> bool {
 /// `source/@src`, `script/@src`, `track/@src` (all of which fetch a
 /// resource rather than execute the URL as code).
 fn is_executable_url_attribute(element_tag: &str, attr_name: &str) -> bool {
-    let attr = attr_name.to_ascii_lowercase();
-    let tag = element_tag.to_ascii_lowercase();
-    match attr.as_str() {
-        "href" => matches!(tag.as_str(), "a" | "area" | "base" | "link"),
-        "src" => matches!(tag.as_str(), "iframe" | "embed" | "frame"),
-        "srcdoc" => tag == "iframe",
-        "data" => tag == "object",
-        "action" => tag == "form",
-        "formaction" => matches!(tag.as_str(), "input" | "button"),
-        "xlink:href" => matches!(tag.as_str(), "a" | "use"),
-        _ => false,
-    }
+    panic!("STUB: not implemented");
 }
-
 /// Decide whether a reflected attribute value should count as an executable
 /// URL hit for `payload_trimmed`. The previous check required strict equality,
 /// which over-rejected real exploits like `<a href="javascript:alert(1)//xyz">`
@@ -250,36 +118,14 @@ fn is_executable_url_attribute(element_tag: &str, attr_name: &str) -> bool {
 /// genuinely drives the execution rather than merely sharing a scheme with an
 /// unrelated server-emitted `javascript:` URL.
 fn attribute_value_executes_payload(value: &str, payload_trimmed: &str) -> bool {
-    let trimmed = value.trim();
-    if trimmed.eq_ignore_ascii_case(payload_trimmed) {
-        return true;
-    }
-    let starts_executable = starts_with_ascii_ci(trimmed, "javascript:")
-        || starts_with_ascii_ci(trimmed, "data:text/html")
-        || starts_with_ascii_ci(trimmed, "vbscript:");
-    if !starts_executable {
-        return false;
-    }
-    trimmed.contains(payload_trimmed)
+    panic!("STUB: not implemented");
 }
-
-fn has_executable_url_attribute_evidence_in_doc(payload: &str, document: &scraper::Html) -> bool {
-    if !payload_is_executable_url_protocol(payload) {
-        return false;
-    }
-
-    let payload_trimmed = payload.trim();
-    let selector = selectors::universal();
-
-    document.select(selector).any(|node| {
-        let tag = node.value().name();
-        node.value().attrs().any(|(name, value)| {
-            is_executable_url_attribute(tag, name)
-                && attribute_value_executes_payload(value, payload_trimmed)
-        })
-    })
+fn has_executable_url_attribute_evidence_in_doc(
+    payload: &str,
+    document: &scraper::Html,
+) -> bool {
+    panic!("STUB: not implemented");
 }
-
 /// True when the payload introduced (a) an HTML element with an event-handler
 /// attribute whose value contains a JavaScript sink call, OR (b) a `<script>`
 /// element whose body is the payload-carried sink call. The "introduced by the
@@ -291,67 +137,15 @@ fn has_executable_url_attribute_evidence_in_doc(payload: &str, document: &scrape
 /// `<svg/onload=alert(1)>`, `<img src=x onerror=alert(1)>`,
 /// `<script>alert(1)</script>` from custom payload lists.
 fn has_html_structural_evidence_in_doc(payload: &str, document: &scraper::Html) -> bool {
-    if !payload.contains('<') {
-        return false;
-    }
-    if !crate::scanning::js_context_verify::payload_carries_js_sink(payload) {
-        return false;
-    }
-
-    let selector = selectors::universal();
-    for node in document.select(selector) {
-        let value = node.value();
-        let tag = value.name();
-
-        // (a) Event-handler attribute introduced by the payload.
-        for (attr_name, attr_value) in value.attrs() {
-            if attr_name.len() < 3 || !attr_name.as_bytes()[..2].eq_ignore_ascii_case(b"on") {
-                continue;
-            }
-            let trimmed = attr_value.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-            if !crate::scanning::js_context_verify::payload_carries_js_sink(trimmed) {
-                continue;
-            }
-            if payload.contains(trimmed) {
-                return true;
-            }
-        }
-
-        // (b) <script> element whose text body came from the payload.
-        if tag.eq_ignore_ascii_case("script") {
-            let text: String = node.text().collect();
-            let trimmed = text.trim();
-            if !trimmed.is_empty()
-                && crate::scanning::js_context_verify::payload_carries_js_sink(trimmed)
-                && payload.contains(trimmed)
-            {
-                return true;
-            }
-        }
-    }
-    false
+    panic!("STUB: not implemented");
 }
-
 /// Cheap response-body heuristic: returns false for bodies that look like
 /// raw JSON/array payloads where browsers do not render the response as HTML.
 /// Used to gate the HTML structural-evidence check, which would otherwise
 /// false-positive on JSON responses that scraper happily parses as HTML.
 fn body_looks_html_renderable(text: &str) -> bool {
-    let trimmed = text.trim_start();
-    if trimmed.is_empty() {
-        return false;
-    }
-    let first = trimmed.as_bytes()[0];
-    // JSON object / array — would be rendered as text by browsers, not HTML.
-    if first == b'{' || first == b'[' {
-        return false;
-    }
-    true
+    panic!("STUB: not implemented");
 }
-
 /// Which evidence path proved the payload exploitable. Returned by
 /// `classify_dom_evidence` so callers can surface a human-friendly hint
 /// in the V finding (e.g. "JS-context AST" vs "DOM marker").
@@ -376,20 +170,12 @@ pub(crate) enum DomEvidenceKind {
     /// decode at attribute-parse time.
     InlineHandlerBreakout,
 }
-
 impl DomEvidenceKind {
     /// Short label suitable for inclusion in V finding messages.
     pub(crate) fn label(&self) -> &'static str {
-        match self {
-            DomEvidenceKind::Marker => "DOM marker",
-            DomEvidenceKind::ExecutableUrl => "javascript: URL in attribute",
-            DomEvidenceKind::HtmlStructural => "HTML element with sink",
-            DomEvidenceKind::JsContext => "JS-context AST",
-            DomEvidenceKind::InlineHandlerBreakout => "inline handler JS breakout",
-        }
+        panic!("STUB: not implemented");
     }
 }
-
 /// Returns the evidence kind that confirms the payload is exploitable, or
 /// `None` if no evidence was found. Used by `check_dom_verification` to avoid
 /// parsing the same response body twice; short-circuits on the marker check
@@ -406,37 +192,12 @@ impl DomEvidenceKind {
 /// - Inline handler breakout: payload lands inside the server's own
 ///   `on*` attribute and ends the JS string literal so the resulting
 ///   handler expression contains a sink call (xss-game L4 shape).
-pub(crate) fn classify_dom_evidence(payload: &str, text: &str) -> Option<DomEvidenceKind> {
-    let needs_markers = payload_has_any_marker(payload);
-    let needs_attrs = payload_is_executable_url_protocol(payload);
-    let needs_html_struct = payload.contains('<')
-        && crate::scanning::js_context_verify::payload_carries_js_sink(payload)
-        && body_looks_html_renderable(text);
-    let needs_js = crate::scanning::js_context_verify::payload_carries_js_sink(payload);
-    if !needs_markers && !needs_attrs && !needs_html_struct && !needs_js {
-        return None;
-    }
-    if needs_markers || needs_attrs || needs_html_struct {
-        let document = scraper::Html::parse_document(text);
-        if needs_markers && has_marker_evidence_in_doc(payload, &document) {
-            return Some(DomEvidenceKind::Marker);
-        }
-        if needs_attrs && has_executable_url_attribute_evidence_in_doc(payload, &document) {
-            return Some(DomEvidenceKind::ExecutableUrl);
-        }
-        if needs_html_struct && has_html_structural_evidence_in_doc(payload, &document) {
-            return Some(DomEvidenceKind::HtmlStructural);
-        }
-    }
-    if needs_js && crate::scanning::js_context_verify::has_js_context_evidence(payload, text) {
-        return Some(DomEvidenceKind::JsContext);
-    }
-    if needs_js && has_inline_handler_breakout_evidence(payload, text) {
-        return Some(DomEvidenceKind::InlineHandlerBreakout);
-    }
-    None
+pub(crate) fn classify_dom_evidence(
+    payload: &str,
+    text: &str,
+) -> Option<DomEvidenceKind> {
+    panic!("STUB: not implemented");
 }
-
 /// Minimum payload length required to consider an `on*` substring
 /// match as evidence of an injected breakout. Below this length, common
 /// page-defined handlers (`onclick="alert('hi')"`) accidentally contain
@@ -444,7 +205,6 @@ pub(crate) fn classify_dom_evidence(payload: &str, text: &str) -> Option<DomEvid
 /// to a fake V. dalfox's real breakout payloads (`'-alert(1)-'`,
 /// `"-alert(1)-"`, `'),alert(1),('`, …) are all comfortably longer.
 const MIN_INLINE_HANDLER_BREAKOUT_PAYLOAD_LEN: usize = 8;
-
 /// Detects xss-game L4-style inline-handler breakouts: payload lands
 /// inside an existing `on*` attribute (the server's template emits
 /// `<img onload="startTimer('USER_INPUT')">`), the payload terminates
@@ -463,32 +223,8 @@ const MIN_INLINE_HANDLER_BREAKOUT_PAYLOAD_LEN: usize = 8;
 ///   * the sink call sits *inside* the same handler as the payload,
 ///     confirmed via the contains-check above.
 fn has_inline_handler_breakout_evidence(payload: &str, text: &str) -> bool {
-    if payload.len() < MIN_INLINE_HANDLER_BREAKOUT_PAYLOAD_LEN {
-        return false;
-    }
-    // Decode HTML entities once for the whole body — cheap and lets a
-    // single substring search cover the dominant on*-attribute escape
-    // pattern that servers use (`&#39;` for `'`, `&quot;` for `"`).
-    let decoded = decode_html_entities(text);
-    let document = scraper::Html::parse_document(&decoded);
-    let selector = selectors::universal();
-    for node in document.select(selector) {
-        let value = node.value();
-        for (attr_name, attr_value) in value.attrs() {
-            if attr_name.len() < 3 || !attr_name.as_bytes()[..2].eq_ignore_ascii_case(b"on") {
-                continue;
-            }
-            if !attr_value.contains(payload) {
-                continue;
-            }
-            if crate::scanning::js_context_verify::payload_carries_js_sink(attr_value) {
-                return true;
-            }
-        }
-    }
-    false
+    panic!("STUB: not implemented");
 }
-
 /// Minimal HTML entity decoder for the named + numeric escapes that
 /// real-world templates emit when escaping user input into attribute
 /// values. Mirrors browser behaviour for the cases that matter for
@@ -496,77 +232,20 @@ fn has_inline_handler_breakout_evidence(payload: &str, text: &str) -> bool {
 /// `&lt;`/`&gt;`/`&amp;`. Anything we don't recognise passes through
 /// unchanged so we never lose bytes.
 fn decode_html_entities(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut chars = s.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        if c != '&' {
-            out.push(c);
-            continue;
-        }
-        let rest = &s[i + 1..];
-        let semi = match rest.find(';') {
-            Some(pos) if pos <= 8 => pos,
-            _ => {
-                out.push(c);
-                continue;
-            }
-        };
-        let entity = &rest[..semi];
-        let decoded = if let Some(stripped) = entity.strip_prefix('#') {
-            let (radix, digits) = if let Some(hex) = stripped.strip_prefix('x') {
-                (16, hex)
-            } else if let Some(hex) = stripped.strip_prefix('X') {
-                (16, hex)
-            } else {
-                (10, stripped)
-            };
-            u32::from_str_radix(digits, radix)
-                .ok()
-                .and_then(char::from_u32)
-        } else {
-            match entity {
-                "amp" => Some('&'),
-                "lt" => Some('<'),
-                "gt" => Some('>'),
-                "quot" => Some('"'),
-                "apos" => Some('\''),
-                _ => None,
-            }
-        };
-        match decoded {
-            Some(ch) => {
-                out.push(ch);
-                // Skip past the entity body + ';'.
-                for _ in 0..(semi + 1) {
-                    chars.next();
-                }
-            }
-            None => {
-                out.push(c);
-            }
-        }
-    }
-    out
+    panic!("STUB: not implemented");
 }
-
 /// Backward-compat boolean view used by callers that don't need the kind.
 pub(crate) fn has_dom_evidence(payload: &str, text: &str) -> bool {
-    classify_dom_evidence(payload, text).is_some()
+    panic!("STUB: not implemented");
 }
-
 pub async fn check_dom_verification(
     target: &Target,
     param: &Param,
     payload: &str,
     args: &crate::cmd::scan::ScanArgs,
 ) -> (bool, Option<String>) {
-    if args.skip_xss_scanning {
-        return (false, None);
-    }
-    let client = target.build_client_or_default();
-    check_dom_verification_with_client(&client, target, param, payload, args).await
+    panic!("STUB: not implemented");
 }
-
 /// Build the HTTP request for injecting the payload based on the parameter location.
 fn build_inject_request(
     client: &Client,
@@ -574,18 +253,8 @@ fn build_inject_request(
     param: &Param,
     encoded_payload: &str,
 ) -> reqwest::RequestBuilder {
-    let default_method = target.parse_method();
-    match param.location {
-        Location::Header => {
-            build_header_request(client, target, param, encoded_payload, default_method)
-        }
-        Location::Body => build_body_request(client, target, param, encoded_payload),
-        Location::JsonBody => build_json_body_request(client, target, param, encoded_payload),
-        Location::MultipartBody => build_multipart_request(client, target, param, encoded_payload),
-        _ => build_url_inject_request(client, target, param, encoded_payload, default_method),
-    }
+    panic!("STUB: not implemented");
 }
-
 fn build_header_request(
     client: &Client,
     target: &Target,
@@ -593,146 +262,35 @@ fn build_header_request(
     encoded_payload: &str,
     method: reqwest::Method,
 ) -> reqwest::RequestBuilder {
-    let parsed_url = target.url.clone();
-    if target.cookies.iter().any(|(name, _)| name == &param.name) {
-        let others =
-            crate::utils::compose_cookie_header_excluding(&target.cookies, Some(&param.name));
-        let cookie_header = match others {
-            Some(rest) if !rest.is_empty() => {
-                format!("{}={}; {}", param.name, encoded_payload, rest)
-            }
-            _ => format!("{}={}", param.name, encoded_payload),
-        };
-        crate::utils::build_request_with_cookie(
-            client,
-            target,
-            method,
-            parsed_url,
-            target.data.clone(),
-            Some(cookie_header),
-        )
-    } else {
-        let base =
-            crate::utils::build_request(client, target, method, parsed_url, target.data.clone());
-        crate::utils::apply_header_overrides(
-            base,
-            &[(param.name.clone(), encoded_payload.to_string())],
-        )
-    }
+    panic!("STUB: not implemented");
 }
-
 fn resolve_form_action_url(param: &Param, target: &Target) -> url::Url {
-    param
-        .form_action_url
-        .as_ref()
-        .and_then(|u| url::Url::parse(u).ok())
-        .unwrap_or_else(|| target.url.clone())
+    panic!("STUB: not implemented");
 }
-
 fn build_body_request(
     client: &Client,
     target: &Target,
     param: &Param,
     encoded_payload: &str,
 ) -> reqwest::RequestBuilder {
-    let parsed_url = resolve_form_action_url(param, target);
-    let body = if let Some(ref data) = target.data {
-        let mut pairs: Vec<(String, String)> = url::form_urlencoded::parse(data.as_bytes())
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect();
-        let mut found = false;
-        for pair in &mut pairs {
-            if pair.0 == param.name {
-                pair.1 = encoded_payload.to_string();
-                found = true;
-                break;
-            }
-        }
-        if !found {
-            pairs.push((param.name.clone(), encoded_payload.to_string()));
-        }
-        Some(
-            url::form_urlencoded::Serializer::new(String::new())
-                .extend_pairs(&pairs)
-                .finish(),
-        )
-    } else {
-        Some(format!(
-            "{}={}",
-            urlencoding::encode(&param.name),
-            urlencoding::encode(encoded_payload)
-        ))
-    };
-    let base = crate::utils::build_request(client, target, reqwest::Method::POST, parsed_url, body);
-    crate::utils::apply_header_overrides(
-        base,
-        &[(
-            "Content-Type".to_string(),
-            "application/x-www-form-urlencoded".to_string(),
-        )],
-    )
+    panic!("STUB: not implemented");
 }
-
 fn build_json_body_request(
     client: &Client,
     target: &Target,
     param: &Param,
     encoded_payload: &str,
 ) -> reqwest::RequestBuilder {
-    let parsed_url = resolve_form_action_url(param, target);
-    let body = if let Some(ref data) = target.data {
-        if let Ok(mut json_val) = serde_json::from_str::<serde_json::Value>(data) {
-            if let Some(obj) = json_val.as_object_mut() {
-                obj.insert(
-                    param.name.clone(),
-                    serde_json::Value::String(encoded_payload.to_string()),
-                );
-            }
-            Some(serde_json::to_string(&json_val).unwrap_or_else(|_| data.clone()))
-        } else {
-            Some(data.replace(&param.value, encoded_payload))
-        }
-    } else {
-        Some(serde_json::json!({ &param.name: encoded_payload }).to_string())
-    };
-    let base = crate::utils::build_request(client, target, reqwest::Method::POST, parsed_url, body);
-    crate::utils::apply_header_overrides(
-        base,
-        &[("Content-Type".to_string(), "application/json".to_string())],
-    )
+    panic!("STUB: not implemented");
 }
-
 fn build_multipart_request(
     client: &Client,
     target: &Target,
     param: &Param,
     encoded_payload: &str,
 ) -> reqwest::RequestBuilder {
-    let parsed_url = resolve_form_action_url(param, target);
-    let mut form = reqwest::multipart::Form::new();
-    if let Some(ref data) = target.data {
-        for pair in data.split('&') {
-            if let Some((k, v)) = pair.split_once('=') {
-                let k = urlencoding::decode(k)
-                    .unwrap_or(std::borrow::Cow::Borrowed(k))
-                    .to_string();
-                let v = urlencoding::decode(v)
-                    .unwrap_or(std::borrow::Cow::Borrowed(v))
-                    .to_string();
-                if k == param.name {
-                    form = form.text(k, encoded_payload.to_string());
-                } else {
-                    form = form.text(k, v);
-                }
-            }
-        }
-    } else {
-        form = form.text(param.name.clone(), encoded_payload.to_string());
-    }
-    crate::utils::build_request(client, target, reqwest::Method::POST, parsed_url, None)
-        .multipart(form)
+    panic!("STUB: not implemented");
 }
-
 fn build_url_inject_request(
     client: &Client,
     target: &Target,
@@ -740,17 +298,8 @@ fn build_url_inject_request(
     encoded_payload: &str,
     method: reqwest::Method,
 ) -> reqwest::RequestBuilder {
-    // Query params discovered through a `<form action=...>` must be verified
-    // at the action URL — that's where the sink lives. Path params keep
-    // target.url because path-segment injection depends on the original
-    // path layout.
-    let base_url = crate::scanning::url_inject::effective_query_base(&target.url, param);
-    let inject_url_str =
-        crate::scanning::url_inject::build_injected_url(&base_url, param, encoded_payload);
-    let inject_url = url::Url::parse(&inject_url_str).unwrap_or_else(|_| base_url.clone());
-    crate::utils::build_request(client, target, method, inject_url, target.data.clone())
+    panic!("STUB: not implemented");
 }
-
 /// Verify DOM evidence in a stored XSS scenario by checking secondary URLs.
 async fn verify_sxss_dom(
     client: &Client,
@@ -759,39 +308,8 @@ async fn verify_sxss_dom(
     payload: &str,
     args: &crate::cmd::scan::ScanArgs,
 ) -> (bool, Option<String>) {
-    let check_urls =
-        crate::scanning::check_reflection::resolve_sxss_check_urls(target, param, args);
-    let retries = args.sxss_retries.max(1) as u64;
-    for sxss_url in &check_urls {
-        for attempt in 0u64..retries {
-            if attempt > 0 {
-                sleep(Duration::from_millis(500 * attempt)).await;
-            }
-            let method = args.sxss_method.parse().unwrap_or(reqwest::Method::GET);
-            let check_request =
-                crate::utils::build_request(client, target, method, sxss_url.clone(), None);
-
-            crate::tick_request_count();
-            if let Ok(resp) = check_request.send().await {
-                let headers = resp.headers().clone();
-                let ct = headers
-                    .get(reqwest::header::CONTENT_TYPE)
-                    .and_then(|v| v.to_str().ok())
-                    .unwrap_or("");
-                if let Ok(text) = resp.text().await
-                    && crate::utils::is_htmlish_content_type(ct)
-                    && crate::scanning::check_reflection::classify_reflection(&text, payload)
-                        .is_some()
-                    && has_dom_evidence(payload, &text)
-                {
-                    return (true, Some(text));
-                }
-            }
-        }
-    }
-    (false, None)
+    panic!("STUB: not implemented");
 }
-
 /// Verify DOM evidence from a normal (non-stored) injection response.
 ///
 /// Special-case for 3xx responses: browsers do not render the response body
@@ -800,32 +318,12 @@ async fn verify_sxss_dom(
 /// "DOM evidence" inside it is structurally a false positive. We still inspect
 /// `Location:` (an executable-URL protocol there is a real sink) but skip
 /// body-based DOM verification entirely.
-async fn verify_normal_dom(resp: reqwest::Response, payload: &str) -> (bool, Option<String>) {
-    let status = resp.status();
-    let headers = resp.headers().clone();
-
-    if status.is_redirection() {
-        if let Some(location) = headers.get(reqwest::header::LOCATION)
-            && let Ok(loc_str) = location.to_str()
-            && let Some(result) = check_redirect_location(loc_str, payload)
-        {
-            return result;
-        }
-        return (false, None);
-    }
-
-    // Both HTML and non-HTML (JSONP, JSON with HTML) content types are accepted
-    // as long as there is reflection + marker/executable-URL evidence in the response.
-    if let Ok(text) = resp.text().await
-        && crate::scanning::check_reflection::classify_reflection(&text, payload).is_some()
-        && has_dom_evidence(payload, &text)
-    {
-        return (true, Some(text));
-    }
-
-    (false, None)
+async fn verify_normal_dom(
+    resp: reqwest::Response,
+    payload: &str,
+) -> (bool, Option<String>) {
+    panic!("STUB: not implemented");
 }
-
 /// Inspect a redirect's `Location:` header for evidence that the payload
 /// itself drives the navigation.
 ///
@@ -843,10 +341,12 @@ async fn verify_normal_dom(resp: reqwest::Response, payload: &str) -> (bool, Opt
 /// which may or may not turn into a sink there. The reflection-finding path
 /// still surfaces these as R when the body contains the payload, which is
 /// the appropriate severity tier.
-fn check_redirect_location(_loc_str: &str, _payload: &str) -> Option<(bool, Option<String>)> {
-    None
+fn check_redirect_location(
+    _loc_str: &str,
+    _payload: &str,
+) -> Option<(bool, Option<String>)> {
+    panic!("STUB: not implemented");
 }
-
 pub async fn check_dom_verification_with_client(
     client: &Client,
     target: &Target,
@@ -854,34 +354,7 @@ pub async fn check_dom_verification_with_client(
     payload: &str,
     args: &crate::cmd::scan::ScanArgs,
 ) -> (bool, Option<String>) {
-    if args.skip_xss_scanning {
-        return (false, None);
-    }
-
-    // Apply pre-encoding if the parameter requires it.
-    // Use encoded_payload for building the HTTP request, but keep `payload`
-    // (the raw/original payload) for response body analysis — the server
-    // decodes the encoding and reflects the raw content.
-    let encoded_payload = crate::encoding::pre_encoding::apply_param_encoding(payload, param);
-
-    let inject_request = build_inject_request(client, target, param, &encoded_payload);
-
-    // Send the injection request (with rate-limit retry)
-    crate::tick_request_count();
-    let inject_resp = crate::utils::send_with_retry(inject_request, 3, 5000).await;
-
-    if target.delay > 0 {
-        sleep(Duration::from_millis(target.delay)).await;
-    }
-
-    if args.sxss {
-        verify_sxss_dom(client, target, param, payload, args).await
-    } else if let Ok(resp) = inject_resp {
-        verify_normal_dom(resp, payload).await
-    } else {
-        (false, None)
-    }
+    panic!("STUB: not implemented");
 }
-
 #[cfg(test)]
 mod tests;

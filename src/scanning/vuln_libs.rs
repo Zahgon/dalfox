@@ -14,11 +14,9 @@
 //! - Version comparison is dotted-numeric (`1.7.2` < `3.5.0`); pre-release
 //!   suffixes are truncated to their numeric prefix. Good enough for the
 //!   coarse "older than the fixed release" test these ranges express.
-
 use regex::Regex;
 use std::collections::HashSet;
 use std::sync::LazyLock;
-
 /// A detected outdated/vulnerable library instance.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VulnLib {
@@ -31,7 +29,6 @@ pub struct VulnLib {
     /// The earliest release that fixes every matched range (informational hint).
     pub fixed_in: String,
 }
-
 /// One known-vulnerable version range for a library.
 struct VulnRange {
     /// Inclusive lower bound; `None` means "from 0".
@@ -41,7 +38,6 @@ struct VulnRange {
     advisories: &'static [&'static str],
     severity: &'static str,
 }
-
 /// A library the detector knows how to fingerprint and judge.
 struct LibSpec {
     name: &'static str,
@@ -53,11 +49,9 @@ struct LibSpec {
     inline_patterns: &'static [&'static str],
     ranges: &'static [VulnRange],
 }
-
 const SEV_LOW: &str = "Low";
 const SEV_MEDIUM: &str = "Medium";
 const SEV_HIGH: &str = "High";
-
 /// Curated dataset. Each library lists how to read its version and the ranges
 /// with known advisories. Kept small and high-signal; extend as needed.
 static LIB_SPECS: &[LibSpec] = &[
@@ -99,29 +93,32 @@ static LIB_SPECS: &[LibSpec] = &[
         name: "jQuery UI",
         url_patterns: &[r"(?i)jquery[-.]ui[-.](\d+\.\d+(?:\.\d+)?)(?:\.min)?\.js"],
         inline_patterns: &[r"(?i)jQuery UI(?: -)? v(\d+\.\d+(?:\.\d+)?)"],
-        ranges: &[VulnRange {
-            introduced: None,
-            fixed: "1.13.0",
-            advisories: &[
-                "CVE-2021-41182",
-                "CVE-2021-41183",
-                "CVE-2021-41184",
-                "CVE-2022-31160",
-            ],
-            severity: SEV_MEDIUM,
-        }],
+        ranges: &[
+            VulnRange {
+                introduced: None,
+                fixed: "1.13.0",
+                advisories: &[
+                    "CVE-2021-41182",
+                    "CVE-2021-41183",
+                    "CVE-2021-41184",
+                    "CVE-2022-31160",
+                ],
+                severity: SEV_MEDIUM,
+            },
+        ],
     },
     LibSpec {
         name: "AngularJS",
         url_patterns: &[r"(?i)angular[-.](\d+\.\d+(?:\.\d+)?)(?:\.min)?\.js"],
         inline_patterns: &[r#"(?i)angular.*?\bversion\b.*?["'](\d+\.\d+\.\d+)["']"#],
-        ranges: &[VulnRange {
-            // AngularJS 1.x reached end-of-life with multiple sandbox/XSS issues.
-            introduced: None,
-            fixed: "1.8.3",
-            advisories: &["CVE-2020-7676", "CVE-2019-10768", "CVE-2022-25869"],
-            severity: SEV_MEDIUM,
-        }],
+        ranges: &[
+            VulnRange {
+                introduced: None,
+                fixed: "1.8.3",
+                advisories: &["CVE-2020-7676", "CVE-2019-10768", "CVE-2022-25869"],
+                severity: SEV_MEDIUM,
+            },
+        ],
     },
     LibSpec {
         name: "Bootstrap",
@@ -148,37 +145,44 @@ static LIB_SPECS: &[LibSpec] = &[
         inline_patterns: &[
             r"(?i)lodash(?: modern build)? <(\d+\.\d+\.\d+)>|@license lodash (\d+\.\d+\.\d+)",
         ],
-        ranges: &[VulnRange {
-            introduced: None,
-            fixed: "4.17.21",
-            advisories: &["CVE-2019-10744", "CVE-2020-8203", "CVE-2021-23337"],
-            severity: SEV_HIGH,
-        }],
+        ranges: &[
+            VulnRange {
+                introduced: None,
+                fixed: "4.17.21",
+                advisories: &["CVE-2019-10744", "CVE-2020-8203", "CVE-2021-23337"],
+                severity: SEV_HIGH,
+            },
+        ],
     },
     LibSpec {
         name: "Handlebars",
         url_patterns: &[r"(?i)handlebars[-.](\d+\.\d+(?:\.\d+)?)(?:\.min)?\.js"],
-        inline_patterns: &[r"(?i)Handlebars(?:\.js)?(?: v| version )(\d+\.\d+(?:\.\d+)?)"],
-        ranges: &[VulnRange {
-            introduced: None,
-            fixed: "4.7.7",
-            advisories: &["CVE-2019-19919", "CVE-2021-23369", "CVE-2021-23383"],
-            severity: SEV_HIGH,
-        }],
+        inline_patterns: &[
+            r"(?i)Handlebars(?:\.js)?(?: v| version )(\d+\.\d+(?:\.\d+)?)",
+        ],
+        ranges: &[
+            VulnRange {
+                introduced: None,
+                fixed: "4.7.7",
+                advisories: &["CVE-2019-19919", "CVE-2021-23369", "CVE-2021-23383"],
+                severity: SEV_HIGH,
+            },
+        ],
     },
     LibSpec {
         name: "Moment.js",
         url_patterns: &[r"(?i)moment[-.](\d+\.\d+(?:\.\d+)?)(?:\.min)?\.js"],
         inline_patterns: &[r"(?i)//! moment\.js\s*\n//! version : (\d+\.\d+(?:\.\d+)?)"],
-        ranges: &[VulnRange {
-            introduced: None,
-            fixed: "2.29.4",
-            advisories: &["CVE-2022-31129", "CVE-2022-24785"],
-            severity: SEV_MEDIUM,
-        }],
+        ranges: &[
+            VulnRange {
+                introduced: None,
+                fixed: "2.29.4",
+                advisories: &["CVE-2022-31129", "CVE-2022-24785"],
+                severity: SEV_MEDIUM,
+            },
+        ],
     },
 ];
-
 /// Compiled form of a [`LibSpec`] (regexes built once).
 struct CompiledLib {
     name: &'static str,
@@ -186,7 +190,6 @@ struct CompiledLib {
     inline_res: Vec<Regex>,
     ranges: &'static [VulnRange],
 }
-
 static COMPILED: LazyLock<Vec<CompiledLib>> = LazyLock::new(|| {
     LIB_SPECS
         .iter()
@@ -206,147 +209,50 @@ static COMPILED: LazyLock<Vec<CompiledLib>> = LazyLock::new(|| {
         })
         .collect()
 });
-
 /// `<script src="…">` source URLs and inline `<script>…</script>` bodies are
 /// the only places a *loaded* library version is meaningful. Matching the raw
 /// response body would also flag versions mentioned in prose, link text,
 /// download `href`s, comments, or non-JS filenames (false positives), so
 /// detection is scoped to these two via `script_haystacks`.
-static SCRIPT_SRC_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)<script\b[^>]*\bsrc\s*=\s*["']?([^"'>\s]+)"#).unwrap());
-static SCRIPT_INLINE_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?is)<script\b(?:\s[^>]*)?>(.*?)</script>").unwrap());
-
+static SCRIPT_SRC_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)<script\b[^>]*\bsrc\s*=\s*["']?([^"'>\s]+)"#).unwrap()
+});
+static SCRIPT_INLINE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?is)<script\b(?:\s[^>]*)?>(.*?)</script>").unwrap()
+});
 /// Extract the script-context haystacks from `body`: `(src URLs joined, inline
 /// script bodies joined)`. url-patterns match only the former, inline-patterns
 /// only the latter.
 fn script_haystacks(body: &str) -> (String, String) {
-    let urls = SCRIPT_SRC_RE
-        .captures_iter(body)
-        .filter_map(|c| c.get(1))
-        .map(|m| m.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
-    let inline = SCRIPT_INLINE_RE
-        .captures_iter(body)
-        .filter_map(|c| c.get(1))
-        .map(|m| m.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
-    (urls, inline)
+    panic!("STUB: not implemented");
 }
-
 /// Parse a dotted version into numeric components, truncating any non-numeric
 /// suffix on each component (`"1.7.2-rc1"` → `[1, 7, 2]`).
 fn parse_version(v: &str) -> Vec<u64> {
-    v.split('.')
-        .map(|p| {
-            let digits: String = p.chars().take_while(|c| c.is_ascii_digit()).collect();
-            digits.parse().unwrap_or(0)
-        })
-        .collect()
+    panic!("STUB: not implemented");
 }
-
 /// `a < b` under dotted-numeric ordering (missing components treated as 0).
 fn version_lt(a: &str, b: &str) -> bool {
-    let (av, bv) = (parse_version(a), parse_version(b));
-    for i in 0..av.len().max(bv.len()) {
-        let x = av.get(i).copied().unwrap_or(0);
-        let y = bv.get(i).copied().unwrap_or(0);
-        if x != y {
-            return x < y;
-        }
-    }
-    false
+    panic!("STUB: not implemented");
 }
-
 /// `a >= b`.
 fn version_ge(a: &str, b: &str) -> bool {
-    !version_lt(a, b)
+    panic!("STUB: not implemented");
 }
-
 fn severity_rank(s: &str) -> u8 {
-    match s {
-        SEV_HIGH => 3,
-        SEV_MEDIUM => 2,
-        SEV_LOW => 1,
-        _ => 0,
-    }
+    panic!("STUB: not implemented");
 }
-
 /// Judge a single `(library, version)`: returns the aggregated advisories,
 /// worst severity, and earliest fixing release across all ranges the version
 /// falls into, or `None` if the version is not known-vulnerable.
 fn judge(lib: &CompiledLib, version: &str) -> Option<VulnLib> {
-    let mut advisories: Vec<String> = Vec::new();
-    let mut severity = SEV_LOW;
-    let mut fixed_in: Option<&'static str> = None;
-    for range in lib.ranges {
-        let in_range = range.introduced.is_none_or(|lo| version_ge(version, lo))
-            && version_lt(version, range.fixed);
-        if in_range {
-            for a in range.advisories {
-                if !advisories.iter().any(|x| x == a) {
-                    advisories.push((*a).to_string());
-                }
-            }
-            if severity_rank(range.severity) > severity_rank(severity) {
-                severity = range.severity;
-            }
-            // The most relevant "fixed in" is the highest fixed version among
-            // matched ranges (upgrading there clears them all).
-            fixed_in = Some(match fixed_in {
-                Some(f) if version_lt(range.fixed, f) => f,
-                _ => range.fixed,
-            });
-        }
-    }
-    if advisories.is_empty() {
-        return None;
-    }
-    Some(VulnLib {
-        library: lib.name.to_string(),
-        version: version.to_string(),
-        advisories,
-        severity,
-        fixed_in: fixed_in.unwrap_or("").to_string(),
-    })
+    panic!("STUB: not implemented");
 }
-
 /// Scan a response body for outdated/known-vulnerable JS libraries. Returns one
 /// [`VulnLib`] per distinct `(library, version)` found and judged vulnerable.
 pub fn detect_vulnerable_libraries(body: &str) -> Vec<VulnLib> {
-    let mut out: Vec<VulnLib> = Vec::new();
-    let mut seen: HashSet<(String, String)> = HashSet::new();
-
-    // Scope matching to script context (avoids prose/href/comment false positives).
-    let (url_hay, inline_hay) = script_haystacks(body);
-
-    for lib in COMPILED.iter() {
-        let mut versions: Vec<String> = Vec::new();
-        // url-patterns over <script src> URLs; inline-patterns over inline bodies.
-        for (res, hay) in [(&lib.url_res, &url_hay), (&lib.inline_res, &inline_hay)] {
-            for re in res {
-                for cap in re.captures_iter(hay) {
-                    // First non-empty capture group is the version (inline patterns
-                    // may use alternation with two groups).
-                    if let Some(v) = (1..cap.len()).find_map(|i| cap.get(i)).map(|m| m.as_str()) {
-                        versions.push(v.to_string());
-                    }
-                }
-            }
-        }
-        for version in versions {
-            if let Some(found) = judge(lib, &version)
-                && seen.insert((lib.name.to_string(), version.clone()))
-            {
-                out.push(found);
-            }
-        }
-    }
-    out
+    panic!("STUB: not implemented");
 }
-
 /// Turn detected vulnerable libraries into informational [`crate::scanning::result::Result`]
 /// findings for `target_url` (CWE-1104, `OutdatedComponent`). Each finding is
 /// payload-/parameter-free and carries the advisories + suggested upgrade in its
@@ -357,32 +263,7 @@ pub fn library_findings(
     target_url: &str,
     method: &str,
 ) -> Vec<crate::scanning::result::Result> {
-    use crate::scanning::result::{FindingType, Result};
-    vulns
-        .into_iter()
-        .map(|v| {
-            Result::builder(FindingType::Informational)
-                .inject_type("OutdatedComponent")
-                .method(method)
-                .data(target_url)
-                .cwe("CWE-1104")
-                .severity(v.severity)
-                .message_id(1104)
-                .message_str(format!(
-                    "Outdated JavaScript library: {} {}",
-                    v.library, v.version
-                ))
-                .evidence(format!(
-                    "{} {} is known-vulnerable ({}); upgrade to >= {}",
-                    v.library,
-                    v.version,
-                    v.advisories.join(", "),
-                    v.fixed_in
-                ))
-                .build()
-        })
-        .collect()
+    panic!("STUB: not implemented");
 }
-
 #[cfg(test)]
 mod tests;

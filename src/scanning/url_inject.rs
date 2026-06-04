@@ -11,76 +11,22 @@
 //!   applied (space, '#', '?', '%') to keep the payload recognizable in PoCs without
 //!   breaking path semantics. Additional encoding strategies (full percent-encoding,
 //!   unicode escaping) can be layered in higher-level modules if needed.
-
 use crate::parameter_analysis::{Location, Param};
 use std::borrow::Cow;
-
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
-
 fn is_hex(byte: u8) -> bool {
-    byte.is_ascii_hexdigit()
+    panic!("STUB: not implemented");
 }
-
 /// Percent-encode a query component directly into `out`, preserving existing `%XX` sequences.
 fn encode_query_component_preserving_pct_into(raw: &str, out: &mut String) {
-    let bytes = raw.as_bytes();
-    let mut idx = 0;
-
-    while idx < bytes.len() {
-        if bytes[idx] == b'%'
-            && idx + 2 < bytes.len()
-            && is_hex(bytes[idx + 1])
-            && is_hex(bytes[idx + 2])
-        {
-            out.push('%');
-            out.push(bytes[idx + 1] as char);
-            out.push(bytes[idx + 2] as char);
-            idx += 3;
-            continue;
-        }
-
-        let ch = raw[idx..].chars().next().expect("valid utf-8 char");
-        if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.' | '~') {
-            out.push(ch);
-        } else {
-            let mut buf = [0u8; 4];
-            for byte in ch.encode_utf8(&mut buf).as_bytes() {
-                out.push('%');
-                out.push(HEX[(*byte >> 4) as usize] as char);
-                out.push(HEX[(*byte & 0xF) as usize] as char);
-            }
-        }
-        idx += ch.len_utf8();
-    }
+    panic!("STUB: not implemented");
 }
-
 /// Selectively encode a path segment for readability while preserving most characters
 /// for exploit clarity. This mirrors prior inline logic (space, '#', '?', '%').
 /// If more rigorous encoding is desired, enhance or replace this function centrally.
 fn selective_path_segment_encode(raw: &str) -> Cow<'_, str> {
-    // Fast path: if no special chars, return borrowed (no allocation)
-    if !raw
-        .bytes()
-        .any(|b| matches!(b, b' ' | b'#' | b'?' | b'%' | b'\n' | b'\t' | b'\r'))
-    {
-        return Cow::Borrowed(raw);
-    }
-    let mut out = String::with_capacity(raw.len() + 16);
-    for ch in raw.chars() {
-        match ch {
-            ' ' => out.push_str("%20"),
-            '#' => out.push_str("%23"),
-            '?' => out.push_str("%3F"),
-            '%' => out.push_str("%25"),
-            '\n' => out.push_str("%0A"),
-            '\t' => out.push_str("%09"),
-            '\r' => out.push_str("%0D"),
-            _ => out.push(ch),
-        }
-    }
-    Cow::Owned(out)
+    panic!("STUB: not implemented");
 }
-
 /// Resolve the URL where a Query-location param should be probed.
 ///
 /// When `param` was discovered through a `<form action=...>`, its
@@ -93,30 +39,15 @@ fn selective_path_segment_encode(raw: &str) -> Cow<'_, str> {
 /// For non-Query locations and for params without a `form_action_url`, the
 /// caller's `target_url` is returned unchanged.
 pub fn effective_query_base(target_url: &url::Url, param: &Param) -> url::Url {
-    let uses_form_action = matches!(
-        param.location,
-        Location::Query | Location::Body | Location::JsonBody | Location::MultipartBody
-    );
-    if uses_form_action
-        && let Some(ref action) = param.form_action_url
-        && let Ok(parsed) = url::Url::parse(action)
-    {
-        return parsed;
-    }
-    target_url.clone()
+    panic!("STUB: not implemented");
 }
-
 /// HTTP method that will actually be used to send a payload-bearing
 /// request for `param`. Body-bearing locations are always POSTed (see
 /// `check_reflection::build_test_request`), independent of the target's
 /// own method — so finding metadata should reflect POST, not GET.
 pub fn effective_method(target_method: &str, param: &Param) -> String {
-    match param.location {
-        Location::Body | Location::JsonBody | Location::MultipartBody => "POST".to_string(),
-        _ => target_method.to_string(),
-    }
+    panic!("STUB: not implemented");
 }
-
 /// Build a URL string with the given parameter injected/replaced by `injected`.
 /// For Location::Query it rewrites or appends the query pair.
 /// For Location::Path it replaces the indexed segment derived from param name pattern
@@ -125,190 +56,8 @@ pub fn effective_method(target_method: &str, param: &Param) -> String {
 /// Returns the new URL as a String. (We return String instead of Url to avoid
 /// repeated parse/serialize overhead in hot loops; caller already holds original Url.)
 pub fn build_injected_url(base: &url::Url, param: &Param, injected: &str) -> String {
-    match param.location {
-        Location::Query => {
-            // Build the URL string directly without cloning Url or allocating Vec
-            let base_str = base.as_str();
-            // Find prefix before query (scheme + authority + path)
-            let prefix = if let Some(q_pos) = base_str.find('?') {
-                &base_str[..q_pos]
-            } else {
-                base_str
-            };
-            // Preserve fragment
-            let fragment = base.fragment();
-
-            let mut result = String::with_capacity(base_str.len() + injected.len() + 16);
-            result.push_str(prefix);
-            result.push('?');
-
-            // Special handling for parameter key injection: payload becomes the key
-            if param.name == "__dalfox_key_inject__" {
-                let mut first = true;
-                for (k, v) in base.query_pairs() {
-                    if !first {
-                        result.push('&');
-                    }
-                    first = false;
-                    encode_query_component_preserving_pct_into(&k, &mut result);
-                    result.push('=');
-                    encode_query_component_preserving_pct_into(&v, &mut result);
-                }
-                if !first {
-                    result.push('&');
-                }
-                encode_query_component_preserving_pct_into(injected, &mut result);
-                result.push_str("=1");
-            } else {
-                let mut found = false;
-                let mut first = true;
-                for (k, v) in base.query_pairs() {
-                    if !first {
-                        result.push('&');
-                    }
-                    first = false;
-                    encode_query_component_preserving_pct_into(&k, &mut result);
-                    result.push('=');
-                    if k == param.effective_wire_name() && !found {
-                        encode_query_component_preserving_pct_into(injected, &mut result);
-                        found = true;
-                    } else {
-                        encode_query_component_preserving_pct_into(&v, &mut result);
-                    }
-                }
-                if !found {
-                    if !first {
-                        result.push('&');
-                    }
-                    encode_query_component_preserving_pct_into(
-                        param.effective_wire_name(),
-                        &mut result,
-                    );
-                    result.push('=');
-                    encode_query_component_preserving_pct_into(injected, &mut result);
-                }
-            }
-            if let Some(frag) = fragment {
-                result.push('#');
-                result.push_str(frag);
-            }
-            result
-        }
-        Location::Path => {
-            let mut url = base.clone();
-            if let Some(idx_str) = param.name.strip_prefix("path_segment_")
-                && let Ok(idx) = idx_str.parse::<usize>()
-            {
-                let original_path = url.path().to_string();
-                if original_path != "/" {
-                    let encoded = selective_path_segment_encode(injected);
-                    let mut new_path = String::with_capacity(original_path.len() + encoded.len());
-                    let segments = original_path
-                        .trim_matches('/')
-                        .split('/')
-                        .filter(|s| !s.is_empty());
-                    let mut count = 0;
-                    for (i, segment) in segments.enumerate() {
-                        new_path.push('/');
-                        if i == idx {
-                            new_path.push_str(&encoded);
-                        } else {
-                            new_path.push_str(segment);
-                        }
-                        count = i + 1;
-                    }
-                    if idx < count {
-                        url.set_path(&new_path);
-                    }
-                }
-            }
-            url.to_string()
-        }
-        Location::Body | Location::JsonBody | Location::MultipartBody => {
-            // For body params, the URL itself does not change.
-            // Return the base URL as-is; actual payload injection happens in the
-            // request body (handled by the caller when building the request).
-            base.to_string()
-        }
-        Location::Header => {
-            // Header injection does not alter the URL.
-            base.to_string()
-        }
-        Location::Fragment => {
-            // Fragment injection: replace the target param value inside the URL fragment.
-            // Supports SPA-style routing fragments like `#/redir?url=value` and simple
-            // `#key=value` fragments.
-            let base_str = base.as_str();
-            let frag = base.fragment().unwrap_or("");
-
-            // Split fragment into route prefix and query part
-            let (route_prefix, query_part) = if let Some(q_pos) = frag.find('?') {
-                (&frag[..q_pos], &frag[q_pos + 1..])
-            } else {
-                // No '?' — treat the whole fragment as key=value pairs
-                ("", frag)
-            };
-
-            // Parse key=value pairs from the query part
-            let pairs: Vec<(&str, &str)> = query_part
-                .split('&')
-                .filter(|s| !s.is_empty())
-                .map(|pair| {
-                    if let Some((k, v)) = pair.split_once('=') {
-                        (k, v)
-                    } else {
-                        (pair, "")
-                    }
-                })
-                .collect();
-
-            // Rebuild the fragment with injected value
-            let mut new_frag = String::with_capacity(frag.len() + injected.len() + 16);
-            new_frag.push_str(route_prefix);
-            if !route_prefix.is_empty() {
-                new_frag.push('?');
-            }
-
-            let mut found = false;
-            let mut first = true;
-            for (k, v) in &pairs {
-                if !first {
-                    new_frag.push('&');
-                }
-                first = false;
-                new_frag.push_str(k);
-                new_frag.push('=');
-                if *k == param.name && !found {
-                    new_frag.push_str(injected);
-                    found = true;
-                } else {
-                    new_frag.push_str(v);
-                }
-            }
-            if !found {
-                if !first {
-                    new_frag.push('&');
-                }
-                new_frag.push_str(&param.name);
-                new_frag.push('=');
-                new_frag.push_str(injected);
-            }
-
-            // Build result: everything before '#' + new fragment
-            let prefix = if let Some(hash_pos) = base_str.find('#') {
-                &base_str[..hash_pos]
-            } else {
-                base_str
-            };
-            let mut result = String::with_capacity(prefix.len() + 1 + new_frag.len());
-            result.push_str(prefix);
-            result.push('#');
-            result.push_str(&new_frag);
-            result
-        }
-    }
+    panic!("STUB: not implemented");
 }
-
 /// HPP (HTTP Parameter Pollution) strategy variants.
 /// Different server stacks handle duplicate query parameters differently,
 /// so we generate multiple HPP variants to increase bypass probability.
@@ -324,7 +73,6 @@ pub enum HppPosition {
     /// Useful when server concatenates (ASP.NET/IIS joins with comma)
     Both,
 }
-
 /// Build an HPP URL variant for a query parameter.
 /// Returns the URL with the parameter duplicated according to the given `position`.
 /// For non-Query locations, returns `None` (HPP only applies to query params).
@@ -334,136 +82,8 @@ pub fn build_hpp_url(
     injected: &str,
     position: HppPosition,
 ) -> Option<String> {
-    if param.location != Location::Query {
-        return None;
-    }
-
-    let base_str = base.as_str();
-    let prefix = if let Some(q_pos) = base_str.find('?') {
-        &base_str[..q_pos]
-    } else {
-        base_str
-    };
-    let fragment = base.fragment();
-
-    let safe_value = &param.value;
-
-    let mut result = String::with_capacity(base_str.len() + injected.len() + param.name.len() + 32);
-    result.push_str(prefix);
-    result.push('?');
-
-    let mut first = true;
-    let mut replaced = false;
-
-    // Rebuild existing query pairs, replacing the target param's value
-    for (k, v) in base.query_pairs() {
-        if k == param.name && !replaced {
-            replaced = true;
-            match position {
-                HppPosition::Last => {
-                    // safe value first, payload second
-                    if !first {
-                        result.push('&');
-                    }
-                    first = false;
-                    encode_query_component_preserving_pct_into(&k, &mut result);
-                    result.push('=');
-                    encode_query_component_preserving_pct_into(safe_value, &mut result);
-                    result.push('&');
-                    encode_query_component_preserving_pct_into(&k, &mut result);
-                    result.push('=');
-                    encode_query_component_preserving_pct_into(injected, &mut result);
-                }
-                HppPosition::First => {
-                    // payload first, safe value second
-                    if !first {
-                        result.push('&');
-                    }
-                    first = false;
-                    encode_query_component_preserving_pct_into(&k, &mut result);
-                    result.push('=');
-                    encode_query_component_preserving_pct_into(injected, &mut result);
-                    result.push('&');
-                    encode_query_component_preserving_pct_into(&k, &mut result);
-                    result.push('=');
-                    encode_query_component_preserving_pct_into(safe_value, &mut result);
-                }
-                HppPosition::Both => {
-                    // payload in both positions
-                    if !first {
-                        result.push('&');
-                    }
-                    first = false;
-                    encode_query_component_preserving_pct_into(&k, &mut result);
-                    result.push('=');
-                    encode_query_component_preserving_pct_into(injected, &mut result);
-                    result.push('&');
-                    encode_query_component_preserving_pct_into(&k, &mut result);
-                    result.push('=');
-                    encode_query_component_preserving_pct_into(injected, &mut result);
-                }
-            }
-        } else {
-            if !first {
-                result.push('&');
-            }
-            first = false;
-            encode_query_component_preserving_pct_into(&k, &mut result);
-            result.push('=');
-            encode_query_component_preserving_pct_into(&v, &mut result);
-        }
-    }
-
-    // If param wasn't in the original query, append the HPP pair
-    if !replaced {
-        match position {
-            HppPosition::Last => {
-                if !first {
-                    result.push('&');
-                }
-                encode_query_component_preserving_pct_into(&param.name, &mut result);
-                result.push('=');
-                encode_query_component_preserving_pct_into(safe_value, &mut result);
-                result.push('&');
-                encode_query_component_preserving_pct_into(&param.name, &mut result);
-                result.push('=');
-                encode_query_component_preserving_pct_into(injected, &mut result);
-            }
-            HppPosition::First => {
-                if !first {
-                    result.push('&');
-                }
-                encode_query_component_preserving_pct_into(&param.name, &mut result);
-                result.push('=');
-                encode_query_component_preserving_pct_into(injected, &mut result);
-                result.push('&');
-                encode_query_component_preserving_pct_into(&param.name, &mut result);
-                result.push('=');
-                encode_query_component_preserving_pct_into(safe_value, &mut result);
-            }
-            HppPosition::Both => {
-                if !first {
-                    result.push('&');
-                }
-                encode_query_component_preserving_pct_into(&param.name, &mut result);
-                result.push('=');
-                encode_query_component_preserving_pct_into(injected, &mut result);
-                result.push('&');
-                encode_query_component_preserving_pct_into(&param.name, &mut result);
-                result.push('=');
-                encode_query_component_preserving_pct_into(injected, &mut result);
-            }
-        }
-    }
-
-    if let Some(frag) = fragment {
-        result.push('#');
-        result.push_str(frag);
-    }
-
-    Some(result)
+    panic!("STUB: not implemented");
 }
-
 /// Generate all HPP URL variants for a given payload.
 /// Returns up to 3 variants (Last, First, Both) for query params, empty vec for others.
 pub fn build_hpp_urls(
@@ -471,11 +91,7 @@ pub fn build_hpp_urls(
     param: &Param,
     injected: &str,
 ) -> Vec<(String, HppPosition)> {
-    [HppPosition::Last, HppPosition::First, HppPosition::Both]
-        .iter()
-        .filter_map(|&pos| build_hpp_url(base, param, injected, pos).map(|url| (url, pos)))
-        .collect()
+    panic!("STUB: not implemented");
 }
-
 #[cfg(test)]
 mod tests;

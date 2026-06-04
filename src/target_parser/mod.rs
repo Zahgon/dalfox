@@ -4,14 +4,12 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use url::Url;
-
 /// Cache key capturing the inputs that affect Client construction:
 /// timeout, optional proxy URL, and follow-redirects policy. The
 /// scheme/host are NOT part of the key because reqwest::Client manages
 /// per-host connection pools internally — one Client safely serves any
 /// number of hosts.
 type ClientCacheKey = (u64, Option<String>, bool);
-
 /// Process-wide cache of reqwest::Clients keyed by ClientCacheKey. Each
 /// cached entry is cheap to clone (reqwest::Client is internally Arc'd).
 /// This collapses what was previously one fresh Client per call site
@@ -20,10 +18,8 @@ type ClientCacheKey = (u64, Option<String>, bool);
 /// otherwise turned localhost requests into spurious ECONNREFUSED at
 /// high worker counts.
 fn client_cache() -> &'static Mutex<HashMap<ClientCacheKey, Client>> {
-    static CACHE: OnceLock<Mutex<HashMap<ClientCacheKey, Client>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+    panic!("STUB: not implemented");
 }
-
 #[derive(Debug, Clone)]
 pub struct Target {
     pub url: Url,
@@ -47,19 +43,16 @@ pub struct Target {
     /// the no-WAF path pays no overhead.
     pub mutation_stats: Option<Arc<crate::waf::bypass::MutationStats>>,
 }
-
 impl Target {
     /// Parse the method string into a `reqwest::Method`, defaulting to GET on failure.
     /// This avoids repeating `.method.parse().unwrap_or(reqwest::Method::GET)` everywhere.
     pub fn parse_method(&self) -> reqwest::Method {
-        self.method.parse().unwrap_or(reqwest::Method::GET)
+        panic!("STUB: not implemented");
     }
-
     /// Cache key derived from the Target fields that affect Client construction.
     fn client_cache_key(&self) -> ClientCacheKey {
-        (self.timeout, self.proxy.clone(), self.follow_redirects)
+        panic!("STUB: not implemented");
     }
-
     /// Build a reqwest Client, falling back to a default Client on error.
     /// Logs a warning in debug mode if the build fails.
     ///
@@ -68,135 +61,30 @@ impl Target {
     /// allocated a fresh Client per invocation (parameter mining, reflection
     /// checks, blind callbacks, etc.) now share a pooled connection set.
     pub fn build_client_or_default(&self) -> Client {
-        self.build_client().unwrap_or_else(|e| {
-            if crate::DEBUG.load(std::sync::atomic::Ordering::Relaxed) {
-                eprintln!("[warn] failed to build client: {}, using default", e);
-            }
-            Client::new()
-        })
+        panic!("STUB: not implemented");
     }
-
     pub fn build_client(&self) -> Result<Client, Box<dyn std::error::Error>> {
-        // Library consumers may build clients without going through `main()`,
-        // so make sure the ring crypto provider is installed first.
-        crate::ensure_crypto_provider();
-        let key = self.client_cache_key();
-        // Fast path: return a cached Client if one matches the key.
-        if let Ok(guard) = client_cache().lock()
-            && let Some(c) = guard.get(&key)
-        {
-            return Ok(c.clone());
-        }
-
-        // Slow path: build a fresh Client and insert into cache. We don't hold
-        // the lock during build to avoid serializing concurrent first-touches
-        // for distinct keys; the small race that may build the same key twice
-        // is harmless (the loser's value is dropped on insert).
-        let mut client_builder = Client::builder()
-            .timeout(Duration::from_secs(self.timeout))
-            .danger_accept_invalid_certs(true); // Insecure mode for scanner
-
-        if let Some(proxy_url) = &self.proxy
-            && let Ok(proxy) = reqwest::Proxy::all(proxy_url)
-        {
-            client_builder = client_builder.proxy(proxy);
-        }
-
-        if self.follow_redirects {
-            client_builder = client_builder.redirect(Policy::limited(10));
-        } else {
-            client_builder = client_builder.redirect(Policy::none());
-        }
-
-        let client = client_builder.build()?;
-        if let Ok(mut guard) = client_cache().lock() {
-            guard.insert(key, client.clone());
-        }
-        Ok(client)
+        panic!("STUB: not implemented");
     }
 }
-
 pub fn parse_target(s: &str) -> Result<Target, Box<dyn std::error::Error>> {
-    // RFC 3986 schemes are case-insensitive. Previously `HTTP://x` got
-    // double-prefixed because the case-sensitive check missed the
-    // uppercase scheme and the fallback rewrote it as
-    // `http://HTTP://x`, which then DNS-failed.
-    let lower = s.to_ascii_lowercase();
-    let url_str = if lower.starts_with("http://") || lower.starts_with("https://") {
-        s.to_string()
-    } else {
-        format!("http://{}", s)
-    };
-    let url = Url::parse(&url_str)?;
-    Ok(Target {
-        url,
-        method: "GET".to_string(),
-        data: None,
-        headers: vec![],
-        cookies: vec![],
-        user_agent: None,
-        reflection_params: vec![],
-        timeout: 10,
-        delay: 0,
-        proxy: None,
-        workers: 10,
-        follow_redirects: false,
-        ignore_return: vec![],
-        waf_info: None,
-        csp_analysis: None,
-        tech_info: None,
-        mutation_stats: None,
-    })
+    panic!("STUB: not implemented");
 }
-
 /// Parse a target string that may be in "METHOD URL [BODY]" format.
 /// Returns (method, url, optional_body).
 /// If the string doesn't start with a known HTTP method, it returns ("GET", original_string, None).
 pub fn parse_method_url_body(s: &str) -> (String, String, Option<String>) {
-    const METHODS: [&str; 7] = ["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS", "PATCH"];
-
-    // Use splitn(3, ' ') to preserve spaces in the body portion (e.g., "POST url name=John Doe")
-    let parts: Vec<&str> = s.splitn(3, ' ').collect();
-
-    if parts.len() >= 2 {
-        let potential_method = parts[0].to_uppercase();
-        if METHODS.iter().any(|m| m.eq(&potential_method)) {
-            let url = parts[1].to_string();
-            let body = parts
-                .get(2)
-                .filter(|s| !s.is_empty())
-                .map(ToString::to_string);
-            return (potential_method, url, body);
-        }
-    }
-
-    // Not in METHOD URL [BODY] format, return as-is with GET method
-    ("GET".to_string(), s.to_string(), None)
+    panic!("STUB: not implemented");
 }
-
 /// Parse a target string that may be in "METHOD URL [BODY]" format or a plain URL.
 /// This is a wrapper around parse_target that handles the METHOD URL [BODY] format.
 pub fn parse_target_with_method(s: &str) -> Result<Target, Box<dyn std::error::Error>> {
-    let (method, url_str, body) = parse_method_url_body(s);
-    let mut target = parse_target(&url_str)?;
-    target.method = method;
-    target.data = body;
-    Ok(target)
+    panic!("STUB: not implemented");
 }
-
 /// Detect if the provided text looks like a raw HTTP request (starts with METHOD SP URI SP HTTP/x.y)
 pub fn is_raw_http_request(s: &str) -> bool {
-    let first = s.lines().next().unwrap_or("").trim_start();
-    let mut it = first.split_whitespace();
-    if let Some(method) = it.next() {
-        const METHODS: [&str; 7] = ["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS", "PATCH"];
-        if METHODS.iter().any(|m| m.eq(&method)) && first.contains(" HTTP/") {
-            return true;
-        }
-    }
-    false
+    panic!("STUB: not implemented");
 }
-
 /// Parse a raw HTTP request into a Target.
 /// Supports:
 /// - Request line with absolute-form URI: GET http://example.com/path HTTP/1.1
@@ -204,132 +92,14 @@ pub fn is_raw_http_request(s: &str) -> bool {
 /// - Cookies collected from Cookie header
 /// - Body captured after the first blank line
 pub fn parse_raw_http_request(raw: &str) -> Result<Target, Box<dyn std::error::Error>> {
-    let mut lines = raw.lines();
-
-    // 1) Request line
-    let request_line = lines.next().ok_or("empty raw http request")?.trim();
-    let mut parts = request_line.split_whitespace();
-    let method = parts
-        .next()
-        .ok_or("invalid request line: missing method")?
-        .to_string();
-    let uri = parts
-        .next()
-        .ok_or("invalid request line: missing request-target")?;
-    // HTTP version is optional for our purposes
-    let _http_version = parts.next().unwrap_or("");
-
-    // 2) Headers (until blank line)
-    let mut headers_vec: Vec<(String, String)> = Vec::new();
-    let mut cookies_vec: Vec<(String, String)> = Vec::new();
-    let mut host_header: Option<String> = None;
-    let mut user_agent: Option<String> = None;
-
-    // Collect raw header lines first (simple unfold; folded headers are uncommon and deprecated)
-    let mut header_raw: Vec<String> = Vec::new();
-    for line in lines.by_ref() {
-        let l = line.trim_end();
-        if l.is_empty() {
-            break;
-        }
-        header_raw.push(l.to_string());
-    }
-
-    for h in header_raw {
-        if let Some((name, value)) = h.split_once(':') {
-            let name_trim = name.trim().to_string();
-            let value_trim = value.trim().to_string();
-
-            if name_trim.eq_ignore_ascii_case("host") {
-                host_header = Some(value_trim.clone());
-                // No need to forward Host to reqwest; it sets Host automatically from URL.
-            } else if name_trim.eq_ignore_ascii_case("cookie") {
-                // Split cookies into vector
-                for kv in value_trim.split(';') {
-                    let kv = kv.trim();
-                    if let Some((k, v)) = kv.split_once('=') {
-                        cookies_vec.push((k.trim().to_string(), v.trim().to_string()));
-                    }
-                }
-                // Preserve original Cookie header as well
-                headers_vec.push((name_trim, value_trim));
-            } else if name_trim.eq_ignore_ascii_case("user-agent") {
-                user_agent = Some(value_trim.clone());
-                headers_vec.push((name_trim, value_trim));
-            } else {
-                headers_vec.push((name_trim, value_trim));
-            }
-        }
-    }
-
-    // 3) Body (remaining lines after the first blank line)
-    let body = lines.fold(String::new(), |mut acc, l| {
-        if !acc.is_empty() {
-            acc.push('\n');
-        }
-        acc.push_str(l);
-        acc
-    });
-    let data = if body.is_empty() { None } else { Some(body) };
-
-    // 4) Build URL
-    let url = if uri.starts_with("http://") || uri.starts_with("https://") {
-        // absolute-form URI in request line
-        Url::parse(uri)?
-    } else {
-        // origin-form; need Host header
-        let host = host_header.ok_or("missing Host header for origin-form request")?;
-        // Heuristic: default to http, but if :443 present, assume https
-        let scheme = if host.ends_with(":443") {
-            "https"
-        } else {
-            "http"
-        };
-        let base = format!("{}://{}", scheme, host);
-        Url::parse(&base)?.join(uri)?
-    };
-
-    Ok(Target {
-        url,
-        method,
-        data,
-        headers: headers_vec,
-        cookies: cookies_vec,
-        user_agent,
-        reflection_params: vec![],
-        timeout: 10,
-        delay: 0,
-        proxy: None,
-        workers: 10,
-        follow_redirects: false,
-        ignore_return: vec![],
-        waf_info: None,
-        csp_analysis: None,
-        tech_info: None,
-        mutation_stats: None,
-    })
+    panic!("STUB: not implemented");
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // The client cache is process-global and shared with every other test in
-    // this binary that builds a Client (e.g. the WAF tests). Asserting on the
-    // cache's *total* length is therefore racy: a concurrent test can insert
-    // an entry between two measurements, which previously surfaced as a
-    // `same key must reuse: left 1, right 2` flake. Each test below instead
-    // scopes its assertions to a timeout value no other test uses, so foreign
-    // inserts (which carry different timeouts) can't perturb the count. This
-    // makes the cache tests safe to run concurrently with no shared lock.
-    //
-    // Timeouts reserved for these tests' cache keys. The isolation guarantee
-    // rests on no other test building a Client with one of these values, so
-    // keep them unique to this module and do not reuse them elsewhere.
     const REUSE_TIMEOUT: u64 = 60_001;
     const DISTINCT_TIMEOUT_A: u64 = 60_002;
     const DISTINCT_TIMEOUT_B: u64 = 60_003;
-
     /// Count cached Clients whose key carries `timeout`. Scoping by a
     /// per-test-unique timeout isolates the measurement from any other test
     /// that builds a Client into the same process-global cache.
@@ -339,7 +109,6 @@ mod tests {
             .map(|g| g.keys().filter(|(t, _, _)| *t == timeout).count())
             .unwrap_or(0)
     }
-
     /// Building twice with the same key reuses the cached Client instead of
     /// creating a second entry.
     #[test]
@@ -355,7 +124,6 @@ mod tests {
         assert_eq!(after_first, after_second, "same key must reuse");
         assert_eq!(after_first, 1, "exactly one entry for the shared key");
     }
-
     /// Two targets differing only in an input that affects Client
     /// construction (here, timeout) occupy two distinct cache entries.
     #[test]
@@ -363,14 +131,13 @@ mod tests {
         let mut a = parse_target("http://example.com").unwrap();
         a.timeout = DISTINCT_TIMEOUT_A;
         let mut b = parse_target("http://example.com").unwrap();
-        b.timeout = DISTINCT_TIMEOUT_B; // distinct key
+        b.timeout = DISTINCT_TIMEOUT_B;
         let _ = a.build_client().unwrap();
         let _ = b.build_client().unwrap();
         let _ = a.build_client().unwrap();
         assert_eq!(cache_entries_with_timeout(a.timeout), 1);
         assert_eq!(cache_entries_with_timeout(b.timeout), 1);
     }
-
     #[test]
     fn test_parse_target_with_scheme() {
         let target = parse_target("https://example.com").unwrap();
@@ -385,94 +152,81 @@ mod tests {
         assert_eq!(target.delay, 0);
         assert!(target.proxy.is_none());
         assert_eq!(target.workers, 10);
-        assert!(!target.follow_redirects);
+        assert!(! target.follow_redirects);
     }
-
     #[test]
     fn test_parse_target_without_scheme() {
         let target = parse_target("example.com").unwrap();
         assert_eq!(target.url.as_str(), "http://example.com/");
         assert_eq!(target.method, "GET");
     }
-
     #[test]
     fn test_parse_target_invalid_url() {
         assert!(parse_target("invalid url").is_err());
     }
-
     #[test]
     fn test_parse_target_with_path() {
         let target = parse_target("https://example.com/path/to/resource").unwrap();
         assert_eq!(target.url.as_str(), "https://example.com/path/to/resource");
         assert_eq!(target.method, "GET");
     }
-
     #[test]
     fn test_parse_target_with_query() {
         let target = parse_target("https://example.com?param=value").unwrap();
         assert_eq!(target.url.as_str(), "https://example.com/?param=value");
         assert_eq!(target.method, "GET");
     }
-
     #[test]
     fn test_parse_target_with_fragment() {
         let target = parse_target("https://example.com#section").unwrap();
         assert_eq!(target.url.as_str(), "https://example.com/#section");
         assert_eq!(target.method, "GET");
     }
-
     #[test]
     fn test_parse_target_with_port() {
         let target = parse_target("https://example.com:8080").unwrap();
         assert_eq!(target.url.as_str(), "https://example.com:8080/");
         assert_eq!(target.method, "GET");
     }
-
     #[test]
     fn test_parse_target_ip_address() {
         let target = parse_target("http://192.168.1.1").unwrap();
         assert_eq!(target.url.as_str(), "http://192.168.1.1/");
         assert_eq!(target.method, "GET");
     }
-
     #[test]
     fn test_parse_target_localhost() {
         let target = parse_target("localhost:3000").unwrap();
         assert_eq!(target.url.as_str(), "http://localhost:3000/");
         assert_eq!(target.method, "GET");
     }
-
     #[test]
     fn test_parse_target_unicode_domain() {
-        // URL parsing converts unicode domains to punycode
         let target = parse_target("https://例え.テスト").unwrap();
         assert!(target.url.as_str().contains("xn--r8jz45g.xn--zckzah"));
         assert_eq!(target.method, "GET");
     }
-
     #[test]
     fn test_parse_target_empty_string() {
         assert!(parse_target("").is_err());
     }
-
     #[test]
     fn test_parse_target_only_spaces() {
         assert!(parse_target("   ").is_err());
     }
-
     #[test]
     fn test_parse_target_invalid_scheme() {
         assert!(parse_target("://example.com").is_err());
     }
-
     #[test]
     fn test_parse_method_url_body_post_with_body() {
-        let (method, url, body) = parse_method_url_body("POST https://example.com/test a=b");
+        let (method, url, body) = parse_method_url_body(
+            "POST https://example.com/test a=b",
+        );
         assert_eq!(method, "POST");
         assert_eq!(url, "https://example.com/test");
         assert_eq!(body, Some("a=b".to_string()));
     }
-
     #[test]
     fn test_parse_method_url_body_get_without_body() {
         let (method, url, body) = parse_method_url_body("GET https://example.com/path");
@@ -480,16 +234,15 @@ mod tests {
         assert_eq!(url, "https://example.com/path");
         assert_eq!(body, None);
     }
-
     #[test]
     fn test_parse_method_url_body_put_with_json() {
-        let (method, url, body) =
-            parse_method_url_body("PUT https://api.example.com {\"key\":\"value\"}");
+        let (method, url, body) = parse_method_url_body(
+            "PUT https://api.example.com {\"key\":\"value\"}",
+        );
         assert_eq!(method, "PUT");
         assert_eq!(url, "https://api.example.com");
         assert_eq!(body, Some("{\"key\":\"value\"}".to_string()));
     }
-
     #[test]
     fn test_parse_method_url_body_plain_url() {
         let (method, url, body) = parse_method_url_body("https://example.com");
@@ -497,40 +250,43 @@ mod tests {
         assert_eq!(url, "https://example.com");
         assert_eq!(body, None);
     }
-
     #[test]
     fn test_parse_method_url_body_lowercase_method() {
-        let (method, url, body) = parse_method_url_body("post https://example.com data=test");
+        let (method, url, body) = parse_method_url_body(
+            "post https://example.com data=test",
+        );
         assert_eq!(method, "POST");
         assert_eq!(url, "https://example.com");
         assert_eq!(body, Some("data=test".to_string()));
     }
-
     #[test]
     fn test_parse_method_url_body_delete() {
-        let (method, url, body) =
-            parse_method_url_body("DELETE https://api.example.com/resource/123");
+        let (method, url, body) = parse_method_url_body(
+            "DELETE https://api.example.com/resource/123",
+        );
         assert_eq!(method, "DELETE");
         assert_eq!(url, "https://api.example.com/resource/123");
         assert_eq!(body, None);
     }
-
     #[test]
     fn test_parse_method_url_body_options() {
-        let (method, url, body) = parse_method_url_body("OPTIONS https://example.com/api");
+        let (method, url, body) = parse_method_url_body(
+            "OPTIONS https://example.com/api",
+        );
         assert_eq!(method, "OPTIONS");
         assert_eq!(url, "https://example.com/api");
         assert_eq!(body, None);
     }
-
     #[test]
     fn test_parse_target_with_method_post() {
-        let target = parse_target_with_method("POST https://www.hahwul.com/post-test a=b").unwrap();
+        let target = parse_target_with_method(
+                "POST https://www.hahwul.com/post-test a=b",
+            )
+            .unwrap();
         assert_eq!(target.method, "POST");
         assert_eq!(target.url.as_str(), "https://www.hahwul.com/post-test");
         assert_eq!(target.data, Some("a=b".to_string()));
     }
-
     #[test]
     fn test_parse_target_with_method_get() {
         let target = parse_target_with_method("GET https://example.com/path").unwrap();
@@ -538,7 +294,6 @@ mod tests {
         assert_eq!(target.url.as_str(), "https://example.com/path");
         assert_eq!(target.data, None);
     }
-
     #[test]
     fn test_parse_target_with_method_plain_url() {
         let target = parse_target_with_method("https://example.com").unwrap();
@@ -546,33 +301,30 @@ mod tests {
         assert_eq!(target.url.as_str(), "https://example.com/");
         assert_eq!(target.data, None);
     }
-
     #[test]
     fn test_parse_target_with_method_body_with_spaces() {
-        let target =
-            parse_target_with_method("POST https://example.com/api name=John Doe").unwrap();
+        let target = parse_target_with_method(
+                "POST https://example.com/api name=John Doe",
+            )
+            .unwrap();
         assert_eq!(target.method, "POST");
         assert_eq!(target.url.as_str(), "https://example.com/api");
         assert_eq!(target.data, Some("name=John Doe".to_string()));
     }
 }
-
 #[cfg(test)]
 mod raw_http_tests {
     use super::*;
-
     #[test]
     fn test_is_raw_http_request_true() {
         let raw = "GET /path HTTP/1.1\r\nHost: example.com\r\n\r\n";
         assert!(is_raw_http_request(raw));
     }
-
     #[test]
     fn test_is_raw_http_request_false() {
         let not_raw = "https://example.com/path";
-        assert!(!is_raw_http_request(not_raw));
+        assert!(! is_raw_http_request(not_raw));
     }
-
     #[test]
     fn test_parse_raw_http_absolute_form() {
         let raw = "GET http://example.com/level1/frame HTTP/1.1\r\nUser-Agent: Dalfox\r\nCookie: sid=abc; a=b\r\n\r\n";
@@ -580,10 +332,9 @@ mod raw_http_tests {
         assert_eq!(t.method, "GET");
         assert_eq!(t.url.as_str(), "http://example.com/level1/frame");
         assert_eq!(t.user_agent.as_deref(), Some("Dalfox"));
-        assert!(t.cookies.iter().any(|(k, v)| k == "sid" && v == "abc"));
-        assert!(t.cookies.iter().any(|(k, v)| k == "a" && v == "b"));
+        assert!(t.cookies.iter().any(| (k, v) | k == "sid" && v == "abc"));
+        assert!(t.cookies.iter().any(| (k, v) | k == "a" && v == "b"));
     }
-
     #[test]
     fn test_parse_raw_http_origin_form() {
         let raw = "GET /level1/frame HTTP/1.1\r\nHost: vulnerable.com\r\n\r\n";
@@ -591,7 +342,6 @@ mod raw_http_tests {
         assert_eq!(t.url.as_str(), "http://vulnerable.com/level1/frame");
         assert_eq!(t.method, "GET");
     }
-
     #[test]
     fn test_parse_raw_http_https_host_port() {
         let raw = "GET /p HTTP/1.1\r\nHost: secure.example.com:443\r\n\r\n";
@@ -601,13 +351,11 @@ mod raw_http_tests {
         assert_eq!(u.host_str(), Some("secure.example.com"));
         assert_eq!(u.port_or_known_default(), Some(443));
     }
-
     #[test]
     fn test_parse_raw_http_missing_host_errors() {
         let raw = "GET /only-path HTTP/1.1\r\nUser-Agent: X\r\n\r\n";
         assert!(parse_raw_http_request(raw).is_err());
     }
-
     #[test]
     fn test_parse_raw_http_with_body() {
         let raw = "POST /submit HTTP/1.1\r\nHost: example.com\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\na=1&b=2";

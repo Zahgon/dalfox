@@ -1,12 +1,10 @@
 use super::*;
 use clap::Parser;
-
 #[derive(Parser)]
 struct TestCli {
     #[command(flatten)]
     args: PipeArgs,
 }
-
 #[test]
 fn test_into_scan_args_sets_pipe_mode_and_clears_targets() {
     let cli = TestCli::parse_from(["dalfox-test"]);

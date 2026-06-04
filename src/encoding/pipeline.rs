@@ -17,13 +17,8 @@
 //! field — each carrying the pipeline that injects a payload at that field.
 //! The reflection check is invariant to the pipeline because the server
 //! decodes/parses the payload back to a plain string before reflecting it.
-
-use base64::{
-    Engine,
-    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
-};
+use base64::{Engine, engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}};
 use serde::{Deserialize, Serialize};
-
 /// A single transformation applied to a payload string.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum EncodingStep {
@@ -31,10 +26,7 @@ pub enum EncodingStep {
     /// and serialize the result. The template carries every other field of
     /// the original value verbatim, so the server-side parser sees a complete
     /// object.
-    JsonField {
-        pointer: String,
-        template: serde_json::Value,
-    },
+    JsonField { pointer: String, template: serde_json::Value },
     /// Standard base64 (with padding).
     Base64,
     /// URL-safe base64 without padding (RFC 4648 §5). Used for JWT/JWS
@@ -53,62 +45,32 @@ pub enum EncodingStep {
     /// produces a token whose signature does not match the modified
     /// payload. It will only fire on endpoints that don't verify the
     /// signature (or that verify with `alg=none` / a known weak key).
-    JwtAssemble {
-        header_b64u: String,
-        signature_b64u: String,
-    },
+    JwtAssemble { header_b64u: String, signature_b64u: String },
 }
-
 impl EncodingStep {
     pub fn apply(&self, payload: &str) -> Result<String, String> {
-        match self {
-            EncodingStep::Base64 => Ok(STANDARD.encode(payload)),
-            EncodingStep::Base64Url => Ok(URL_SAFE_NO_PAD.encode(payload)),
-            EncodingStep::Url => Ok(urlencoding::encode(payload).to_string()),
-            EncodingStep::JsonField { pointer, template } => {
-                let mut value = template.clone();
-                set_by_pointer(
-                    &mut value,
-                    pointer,
-                    serde_json::Value::String(payload.to_string()),
-                )?;
-                serde_json::to_string(&value).map_err(|e| e.to_string())
-            }
-            EncodingStep::JwtAssemble {
-                header_b64u,
-                signature_b64u,
-            } => Ok(format!("{header_b64u}.{payload}.{signature_b64u}")),
-        }
+        panic!("STUB: not implemented");
     }
 }
-
 /// Ordered list of transformations applied left-to-right.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct EncodingPipeline {
     pub steps: Vec<EncodingStep>,
 }
-
 impl EncodingPipeline {
     pub fn new(steps: Vec<EncodingStep>) -> Self {
-        Self { steps }
+        panic!("STUB: not implemented");
     }
-
     pub fn is_empty(&self) -> bool {
-        self.steps.is_empty()
+        panic!("STUB: not implemented");
     }
-
     /// Run the payload through every step in order. Returns `Err` if any
     /// step fails (e.g. invalid JSON pointer); callers may fall back to the
     /// raw payload.
     pub fn apply(&self, payload: &str) -> Result<String, String> {
-        let mut current = payload.to_string();
-        for step in &self.steps {
-            current = step.apply(&current)?;
-        }
-        Ok(current)
+        panic!("STUB: not implemented");
     }
 }
-
 /// Set the value at `pointer` (RFC 6901) inside `root`. Creates the leaf
 /// entry on objects when it doesn't exist; for arrays the index must already
 /// be in range. Empty pointer replaces `root` itself.
@@ -117,50 +79,8 @@ fn set_by_pointer(
     pointer: &str,
     new_val: serde_json::Value,
 ) -> Result<(), String> {
-    if pointer.is_empty() {
-        *root = new_val;
-        return Ok(());
-    }
-    if !pointer.starts_with('/') {
-        return Err(format!("pointer must start with '/': {pointer}"));
-    }
-    let segs: Vec<String> = pointer[1..]
-        .split('/')
-        .map(|s| s.replace("~1", "/").replace("~0", "~"))
-        .collect();
-    let last_idx = segs.len() - 1;
-    let mut cur = root;
-    for (i, seg) in segs.iter().enumerate() {
-        let last = i == last_idx;
-        match cur {
-            serde_json::Value::Object(map) => {
-                if last {
-                    map.insert(seg.clone(), new_val);
-                    return Ok(());
-                }
-                cur = map
-                    .get_mut(seg)
-                    .ok_or_else(|| format!("missing key {seg}"))?;
-            }
-            serde_json::Value::Array(arr) => {
-                let idx: usize = seg
-                    .parse()
-                    .map_err(|_| format!("array segment is not an index: {seg}"))?;
-                if idx >= arr.len() {
-                    return Err(format!("index out of range: {idx}"));
-                }
-                if last {
-                    arr[idx] = new_val;
-                    return Ok(());
-                }
-                cur = &mut arr[idx];
-            }
-            _ => return Err(format!("cannot descend into scalar at segment {seg}")),
-        }
-    }
-    Ok(())
+    panic!("STUB: not implemented");
 }
-
 /// One inferred injection point inside a structurally-encoded parameter.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NestedField {
@@ -176,7 +96,6 @@ pub struct NestedField {
     /// parameter (e.g. base64-of-JSON-with-this-field-replaced).
     pub pipeline: EncodingPipeline,
 }
-
 /// Maximum recursion depth into nested objects/arrays.
 const MAX_DEPTH: usize = 4;
 /// Maximum number of leaf fields to enumerate per parameter.
@@ -184,7 +103,6 @@ const MAX_LEAVES: usize = 32;
 /// Minimum value length before we attempt base64 decoding. Below this the
 /// false-positive rate is too high — short tokens ("abc=") look like b64.
 const MIN_B64_CANDIDATE_LEN: usize = 16;
-
 /// Inspect a parameter value and return one [`NestedField`] per leaf string
 /// field that we can re-inject through a structural encoding pipeline.
 ///
@@ -201,91 +119,25 @@ const MIN_B64_CANDIDATE_LEN: usize = 16;
 /// Returns an empty vec when nothing matches — every caller treats "no
 /// nested fields" as "fall back to plain probes".
 pub fn infer_nested_pipelines(value: &str) -> Vec<NestedField> {
-    type Strategy = fn(&str) -> Vec<NestedField>;
-    const STRATEGIES: &[Strategy] = &[infer_jwt, infer_url_json, infer_b64_or_b64url_json];
-    for strategy in STRATEGIES {
-        let result = strategy(value);
-        if !result.is_empty() {
-            return result;
-        }
-    }
-    Vec::new()
+    panic!("STUB: not implemented");
 }
-
 /// Try base64-of-JSON with whichever alphabet the value hints at. Standard
 /// alphabet (`+`/`/`) and url-safe (`-`/`_`) are mutually distinctive; for
 /// values whose chars sit in the shared subset (alphanumeric only) we prefer
 /// standard since it's the more common wire shape for opaque tokens.
 fn infer_b64_or_b64url_json(value: &str) -> Vec<NestedField> {
-    let trimmed = value.trim();
-    let has_url_safe = trimmed.contains('-') || trimmed.contains('_');
-    let has_standard = trimmed.contains('+') || trimmed.contains('/');
-    if has_url_safe && !has_standard {
-        infer_b64url_json(value)
-    } else {
-        let result = infer_b64_json(value);
-        if !result.is_empty() {
-            return result;
-        }
-        // Fall back to url-safe in the ambiguous (shared-alphabet) case.
-        infer_b64url_json(value)
-    }
+    panic!("STUB: not implemented");
 }
-
 /// Strategy: standard-alphabet base64 wrapping a JSON object/array.
 fn infer_b64_json(value: &str) -> Vec<NestedField> {
-    if !looks_like_b64(value, /*allow_url_safe=*/ false) {
-        return Vec::new();
-    }
-    let Ok(decoded_bytes) = STANDARD.decode(value) else {
-        return Vec::new();
-    };
-    let Ok(decoded) = std::str::from_utf8(&decoded_bytes) else {
-        return Vec::new();
-    };
-    let Some(json) = parse_json_object_or_array(decoded) else {
-        return Vec::new();
-    };
-    let leaves = collect_leaves(&json);
-    attach_pipelines(leaves, move |pointer| {
-        EncodingPipeline::new(vec![
-            EncodingStep::JsonField {
-                pointer,
-                template: json.clone(),
-            },
-            EncodingStep::Base64,
-        ])
-    })
+    panic!("STUB: not implemented");
 }
-
 /// Strategy: URL-safe base64 (no padding) wrapping a JSON object/array.
 /// Distinct from `infer_b64_json` because the alphabet (`-_` vs `+/`) is
 /// preserved when re-encoding so the wire shape round-trips byte-for-byte.
 fn infer_b64url_json(value: &str) -> Vec<NestedField> {
-    if !looks_like_b64(value, /*allow_url_safe=*/ true) {
-        return Vec::new();
-    }
-    let Ok(decoded_bytes) = URL_SAFE_NO_PAD.decode(value.trim_end_matches('=')) else {
-        return Vec::new();
-    };
-    let Ok(decoded) = std::str::from_utf8(&decoded_bytes) else {
-        return Vec::new();
-    };
-    let Some(json) = parse_json_object_or_array(decoded) else {
-        return Vec::new();
-    };
-    let leaves = collect_leaves(&json);
-    attach_pipelines(leaves, move |pointer| {
-        EncodingPipeline::new(vec![
-            EncodingStep::JsonField {
-                pointer,
-                template: json.clone(),
-            },
-            EncodingStep::Base64Url,
-        ])
-    })
+    panic!("STUB: not implemented");
 }
-
 /// Strategy: JWT/JWS — three dot-separated base64url segments where the
 /// middle (payload) is JSON. The pipeline preserves the original header
 /// and signature segments verbatim. The signature won't match the modified
@@ -293,182 +145,50 @@ fn infer_b64url_json(value: &str) -> Vec<NestedField> {
 /// `alg=none`; discovery's per-leaf marker probe will silently report
 /// nothing for properly-validated tokens.
 fn infer_jwt(value: &str) -> Vec<NestedField> {
-    let segments: Vec<&str> = value.split('.').collect();
-    if segments.len() != 3 {
-        return Vec::new();
-    }
-    let [header_b64u, payload_b64u, sig_b64u] = [segments[0], segments[1], segments[2]];
-    if header_b64u.is_empty() || payload_b64u.is_empty() {
-        return Vec::new();
-    }
-    // Sanity: every segment must be base64url charset. Padding (`=`) is
-    // rejected since RFC 7515 forbids it for JWS.
-    fn is_b64url_no_pad(s: &str) -> bool {
-        !s.is_empty()
-            && s.chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-    }
-    if !is_b64url_no_pad(header_b64u)
-        || !is_b64url_no_pad(payload_b64u)
-        || !is_b64url_no_pad(sig_b64u)
-    {
-        return Vec::new();
-    }
-    let Ok(payload_bytes) = URL_SAFE_NO_PAD.decode(payload_b64u) else {
-        return Vec::new();
-    };
-    let Ok(payload_str) = std::str::from_utf8(&payload_bytes) else {
-        return Vec::new();
-    };
-    let Some(json) = parse_json_object_or_array(payload_str) else {
-        return Vec::new();
-    };
-    let header = header_b64u.to_string();
-    let signature = sig_b64u.to_string();
-    let leaves = collect_leaves(&json);
-    attach_pipelines(leaves, move |pointer| {
-        EncodingPipeline::new(vec![
-            EncodingStep::JsonField {
-                pointer,
-                template: json.clone(),
-            },
-            EncodingStep::Base64Url,
-            EncodingStep::JwtAssemble {
-                header_b64u: header.clone(),
-                signature_b64u: signature.clone(),
-            },
-        ])
-    })
+    panic!("STUB: not implemented");
 }
-
 /// Strategy: bare JSON in the parameter value (`?data={...}` after URL-decode).
 /// `query_pairs()` already URL-decodes, so by the time we see the value the
 /// `%7B`/`%5B` prefix has been resolved to `{`/`[`.
 fn infer_url_json(value: &str) -> Vec<NestedField> {
-    let Some(json) = parse_json_object_or_array(value) else {
-        return Vec::new();
-    };
-    let leaves = collect_leaves(&json);
-    attach_pipelines(leaves, move |pointer| {
-        EncodingPipeline::new(vec![EncodingStep::JsonField {
-            pointer,
-            template: json.clone(),
-        }])
-    })
+    panic!("STUB: not implemented");
 }
-
 fn parse_json_object_or_array(s: &str) -> Option<serde_json::Value> {
-    let trimmed = s.trim_start();
-    if !(trimmed.starts_with('{') || trimmed.starts_with('[')) {
-        return None;
-    }
-    serde_json::from_str::<serde_json::Value>(s).ok()
+    panic!("STUB: not implemented");
 }
-
 /// Walk every string leaf inside `json`. Pipeline construction is left to
 /// the caller (which typically wants to move owned data — templates, JWT
 /// header/signature segments — into the per-leaf pipeline).
 fn collect_leaves(json: &serde_json::Value) -> Vec<NestedField> {
-    let mut leaves: Vec<NestedField> = Vec::new();
-    walk_json(json, &mut Vec::new(), &mut leaves, 0);
-    leaves
+    panic!("STUB: not implemented");
 }
-
 /// Build per-leaf `NestedField`s by attaching pipelines from `make_pipeline`.
-fn attach_pipelines<F>(leaves: Vec<NestedField>, mut make_pipeline: F) -> Vec<NestedField>
+fn attach_pipelines<F>(
+    leaves: Vec<NestedField>,
+    mut make_pipeline: F,
+) -> Vec<NestedField>
 where
     F: FnMut(String) -> EncodingPipeline,
 {
-    leaves
-        .into_iter()
-        .map(|mut nf| {
-            nf.pipeline = make_pipeline(nf.pointer.clone());
-            nf
-        })
-        .collect()
+    panic!("STUB: not implemented");
 }
-
 /// Cheap charset/length filter for base64 — we only run a real decode after
 /// this passes. `allow_url_safe = false` accepts only the standard alphabet
 /// (`+/`); `true` accepts the url-safe alphabet (`-_`) instead. Padding
 /// (`=`) is permitted in both modes since some encoders pad url-safe values.
 fn looks_like_b64(s: &str, allow_url_safe: bool) -> bool {
-    let trimmed = s.trim();
-    if trimmed.len() < MIN_B64_CANDIDATE_LEN {
-        return false;
-    }
-    let mut accepted = 0usize;
-    let mut other = 0usize;
-    for c in trimmed.chars() {
-        let ok = c.is_ascii_alphanumeric()
-            || c == '='
-            || (allow_url_safe && (c == '-' || c == '_'))
-            || (!allow_url_safe && (c == '+' || c == '/'));
-        if ok {
-            accepted += 1;
-        } else {
-            other += 1;
-        }
-    }
-    other == 0 && accepted >= MIN_B64_CANDIDATE_LEN
+    panic!("STUB: not implemented");
 }
-
 fn walk_json(
     node: &serde_json::Value,
     path: &mut Vec<String>,
     out: &mut Vec<NestedField>,
     depth: usize,
 ) {
-    if out.len() >= MAX_LEAVES || depth > MAX_DEPTH {
-        return;
-    }
-    match node {
-        serde_json::Value::String(s) => {
-            out.push(NestedField {
-                pointer: build_pointer(path),
-                path: path.clone(),
-                original_value: s.clone(),
-                pipeline: EncodingPipeline::default(),
-            });
-        }
-        serde_json::Value::Object(map) => {
-            for (k, v) in map {
-                path.push(k.clone());
-                walk_json(v, path, out, depth + 1);
-                path.pop();
-                if out.len() >= MAX_LEAVES {
-                    break;
-                }
-            }
-        }
-        serde_json::Value::Array(arr) => {
-            for (i, v) in arr.iter().enumerate() {
-                path.push(i.to_string());
-                walk_json(v, path, out, depth + 1);
-                path.pop();
-                if out.len() >= MAX_LEAVES {
-                    break;
-                }
-            }
-        }
-        _ => {}
-    }
+    panic!("STUB: not implemented");
 }
-
 fn build_pointer(path: &[String]) -> String {
-    let mut s = String::new();
-    for seg in path {
-        s.push('/');
-        for c in seg.chars() {
-            match c {
-                '~' => s.push_str("~0"),
-                '/' => s.push_str("~1"),
-                _ => s.push(c),
-            }
-        }
-    }
-    s
+    panic!("STUB: not implemented");
 }
-
 #[cfg(test)]
 mod tests;

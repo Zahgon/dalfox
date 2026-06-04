@@ -57,7 +57,6 @@
 //! injection_context (naive)      + injection_context (refined)
 //!                                + pre_encoding (auto-detected)
 //! ```
-
 pub mod cmd;
 pub mod config;
 pub mod encoding;
@@ -70,17 +69,15 @@ pub mod server;
 pub mod target_parser;
 pub mod utils;
 pub mod waf;
-
 pub use std::sync::atomic::AtomicBool;
 pub use std::sync::atomic::AtomicU64;
-
 pub static DEBUG: AtomicBool = AtomicBool::new(false);
 pub static REQUEST_COUNT: AtomicU64 = AtomicU64::new(0);
 pub static WAF_BLOCK_COUNT: AtomicU64 = AtomicU64::new(0);
-pub static WAF_CONSECUTIVE_BLOCKS: std::sync::atomic::AtomicU32 =
-    std::sync::atomic::AtomicU32::new(0);
+pub static WAF_CONSECUTIVE_BLOCKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(
+    0,
+);
 pub static NO_COLOR: AtomicBool = AtomicBool::new(false);
-
 /// Install the process-wide rustls crypto provider (ring).
 ///
 /// reqwest is built with the `rustls-no-provider` feature so it bundles no
@@ -95,25 +92,19 @@ pub static NO_COLOR: AtomicBool = AtomicBool::new(false);
 /// provider of their own, `install_default` returns `Err` and we leave their
 /// choice untouched.
 pub fn ensure_crypto_provider() {
-    static INSTALL: std::sync::Once = std::sync::Once::new();
-    INSTALL.call_once(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    });
+    panic!("STUB: not implemented");
 }
-
 tokio::task_local! {
-    /// Per-scan request counter, set by the MCP runner so concurrent scans
-    /// don't pollute each other's progress tallies. Callers use
-    /// `tick_request_count` which bumps both the global counter and this
-    /// task-local when it is bound.
-    pub static REQUEST_COUNT_JOB: std::sync::Arc<AtomicU64>;
-
-    /// Per-scan consecutive-WAF-block counter. Bound by MCP and REST runners
-    /// so concurrent scans don't trigger each other's adaptive backoff.
-    /// Callers use `tick_waf_block` / `reset_waf_consecutive`.
-    pub static WAF_CONSECUTIVE_BLOCKS_JOB: std::sync::Arc<std::sync::atomic::AtomicU32>;
+    #[doc = " Per-scan request counter, set by the MCP runner so concurrent scans"] #[doc
+    = " don't pollute each other's progress tallies. Callers use"] #[doc =
+    " `tick_request_count` which bumps both the global counter and this"] #[doc =
+    " task-local when it is bound."] pub static REQUEST_COUNT_JOB : std::sync::Arc <
+    AtomicU64 >; #[doc =
+    " Per-scan consecutive-WAF-block counter. Bound by MCP and REST runners"] #[doc =
+    " so concurrent scans don't trigger each other's adaptive backoff."] #[doc =
+    " Callers use `tick_waf_block` / `reset_waf_consecutive`."] pub static
+    WAF_CONSECUTIVE_BLOCKS_JOB : std::sync::Arc < std::sync::atomic::AtomicU32 >;
 }
-
 /// Record a single outbound HTTP request. Always increments the process-wide
 /// `REQUEST_COUNT`; additionally increments the task-local `REQUEST_COUNT_JOB`
 /// counter when one is bound (see MCP `run_job`). Prefer this over calling
@@ -121,10 +112,8 @@ tokio::task_local! {
 /// per-job numbers.
 #[inline]
 pub fn tick_request_count() {
-    REQUEST_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let _ = REQUEST_COUNT_JOB.try_with(|c| c.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    panic!("STUB: not implemented");
 }
-
 /// Record a WAF-block response (403/406/429/503 on an injection request).
 /// Returns the per-scan consecutive block count used for adaptive backoff.
 ///
@@ -134,22 +123,11 @@ pub fn tick_request_count() {
 ///   `WAF_CONSECUTIVE_BLOCKS` atomic.
 #[inline]
 pub fn tick_waf_block() -> u32 {
-    WAF_BLOCK_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    match WAF_CONSECUTIVE_BLOCKS_JOB
-        .try_with(|c| c.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1)
-    {
-        Ok(v) => v,
-        Err(_) => WAF_CONSECUTIVE_BLOCKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,
-    }
+    panic!("STUB: not implemented");
 }
-
 /// Reset the consecutive-WAF-block counter after a non-blocking response.
 /// Prefers the per-job counter when bound; falls back to the global one.
 #[inline]
 pub fn reset_waf_consecutive() {
-    match WAF_CONSECUTIVE_BLOCKS_JOB.try_with(|c| c.store(0, std::sync::atomic::Ordering::Relaxed))
-    {
-        Ok(_) => {}
-        Err(_) => WAF_CONSECUTIVE_BLOCKS.store(0, std::sync::atomic::Ordering::Relaxed),
-    }
+    panic!("STUB: not implemented");
 }
